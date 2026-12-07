@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+  - workers/*
+  - starters/*
+
+# Postinstall scripts we allow (pnpm 10 blocks all others by default).
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - "@swc/core"

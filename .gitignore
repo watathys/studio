@@ -1,0 +1,29 @@
+node_modules
+.pnpm-store
+.turbo
+.next
+.trigger
+dist
+out
+build
+*.tsbuildinfo
+next-env.d.ts
+
+# env: never commit secrets
+.env
+.env.*
+!.env.example
+
+# Remotion / worker output
+out/
+.renders/
+
+# Local-only sample preview clips (see apps/web/scripts/dev-seed.mts)
+apps/web/public/dev-previews/
+
+# Supabase local
+supabase/.branches
+supabase/.temp
+
+.DS_Store
+*.log

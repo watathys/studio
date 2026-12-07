@@ -1,0 +1,40 @@
+# The sandbox a creator's style is built and rendered in. Build from the repository root:
+#   docker build -f workers/style-checks/Dockerfile.sandbox -t lore-style-sandbox .
+#
+# It holds Node, the SDK, @lore/shared and Chrome, and nothing else: no worker code, no env files, no keys.
+# The worker starts it with --network none, --read-only, --cap-drop ALL, no-new-privileges, a non-root user, memory / CPU /
+# process limits, the pack mounted read-only at /input and one writable folder at /output (see src/sandbox.ts).
+FROM node:22-bookworm-slim
+
+# Fonts for captions and the libraries headless Chrome needs. (Remotion brings its own ffmpeg.)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates fonts-liberation fonts-noto-color-emoji \
+      libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libgbm1 libasound2 libxrandr2 libxkbcommon0 \
+      libxfixes3 libxcomposite1 libxdamage1 libpango-1.0-0 libcairo2 libcups2 libxshmfence1 \
+      libegl1 libgl1 libgles2 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV CI=true \
+    NODE_ENV=production \
+    RENDER_GL=swangle \
+    PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH
+RUN corepack enable && corepack prepare pnpm@10.34.9 --activate
+
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/style-sdk/package.json packages/style-sdk/package.json
+# NODE_ENV=production would skip devDependencies; the SDK's react and remotion are dev + peer, so install them all.
+RUN NODE_ENV=development pnpm install --frozen-lockfile --filter "@lore/style-sdk..."
+
+COPY packages/shared packages/shared
+COPY packages/style-sdk packages/style-sdk
+
+# Download Chrome Headless Shell into the image now, not on the first check (the sandbox has no network).
+RUN cd packages/style-sdk && node --input-type=module -e "import('@remotion/renderer').then((m) => m.ensureBrowser({ chromeMode: 'headless-shell' }))"
+
+# Whoever the container runs as (the worker's uid) must be able to read all of it.
+RUN chmod -R a+rX /app
+ENV HOME=/tmp
+# No ENTRYPOINT: the worker passes the whole command (see CHECK_COMMAND in src/sandbox.ts).

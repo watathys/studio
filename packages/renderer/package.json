@@ -1,0 +1,43 @@
+{
+  "name": "@lore/renderer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./entry": "./src/entry.ts",
+    "./timeline": "./src/timeline.ts",
+    "./clips": "./src/clips.ts",
+    "./review": "./src/review.ts",
+    "./samples": "./src/samples/index.ts",
+    "./changes": "./src/changes.ts"
+  },
+  "scripts": {
+    "studio": "remotion studio src/entry.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "stills": "tsx scripts/stills.ts"
+  },
+  "dependencies": {
+    "@lore/shared": "workspace:*",
+    "@react-three/fiber": "8.18.0",
+    "@react-three/postprocessing": "2.19.1",
+    "@remotion/cli": "4.0.548",
+    "@remotion/three": "4.0.548",
+    "postprocessing": "6.39.6",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.548",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/three": "0.170.0",
+    "typescript": "^5.9.3",
+    "vitest": "5.1.2",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "tsx": "^4.20.0"
+  }
+}

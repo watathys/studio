@@ -1,0 +1,44 @@
+{
+  "name": "@lore/web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "trigger:dev": "trigger dev --env-file ../../.env.local",
+    "trigger:deploy": "trigger deploy --env-file ../../.env.local"
+  },
+  "dependencies": {
+    "@lore/ai": "workspace:*",
+    "@lore/brand": "workspace:*",
+    "@lore/renderer": "workspace:*",
+    "@lore/shared": "workspace:*",
+    "@radix-ui/react-slot": "^1.5.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "@trigger.dev/sdk": "^4.9.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.87.0",
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "stripe": "^23.2.0",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@lore/worker-render": "workspace:*",
+    "@next/env": "^16.5.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@trigger.dev/build": "^4.9.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "trigger.dev": "4.9.1",
+    "typescript": "^5.9.3"
+  }
+}

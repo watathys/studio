@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    // The ported Lantern Pro engine was written without noUncheckedIndexedAccess
+    // (it indexes typed tables and pooled arrays everywhere). Everything we write
+    // new in this package is still strict otherwise.
+    "noUncheckedIndexedAccess": false,
+    "noImplicitOverride": false
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

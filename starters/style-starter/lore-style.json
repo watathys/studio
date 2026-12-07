@@ -1,0 +1,6 @@
+{
+  "name": "Paper Lanterns (starter)",
+  "slug": "paper-lanterns-starter",
+  "kind": "2d",
+  "entry": "src/pack.tsx"
+}

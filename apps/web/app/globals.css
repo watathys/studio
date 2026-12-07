@@ -1,0 +1,299 @@
+@import "tailwindcss";
+
+/* ============================================================================
+ * Design tokens — ported from the "editorial / tokenized" design system.
+ * Canonical tokens (canvas / navy / ink / accent / border / risk) live here
+ * as resolved rgb() colors so Tailwind v4's color-mix-based opacity
+ * modifiers (e.g. `bg-accent/15`) work on every one of them. Each has a
+ * light (`:root`) and dark (`.dark`) value.
+ *
+ * Legacy/shadcn semantic names (`--background`, `--foreground`, `--primary`,
+ * `--brand`, …) are kept as aliases onto the same tokens below so existing
+ * components (`bg-background`, `text-brand`, shadcn/ui primitives) retint
+ * automatically — new and touched components should prefer the canonical
+ * names directly (`bg-canvas`, `text-ink`, `bg-accent`, …).
+ * ========================================================================= */
+:root {
+  --canvas: rgb(247 247 250);
+  --canvas-subtle: rgb(244 245 251);
+  --canvas-card: rgb(255 255 255);
+  --canvas-sidebar: rgb(247 247 250);
+
+  /* Raw triplet kept alongside the resolved color so the hard-shadow
+     utilities below can apply a custom alpha via --shadow-opacity. */
+  --navy-950-rgb: 10 14 31;
+  --navy-950: rgb(var(--navy-950-rgb));
+  --navy-900: rgb(17 29 56);
+  --navy-800: rgb(28 46 74);
+  --navy-700: rgb(44 62 94);
+  --navy-600: rgb(71 90 123);
+
+  --ink: rgb(20 23 26);
+  --ink-secondary: rgb(62 70 81);
+  --ink-muted: rgb(104 115 130);
+  --ink-faint: rgb(155 163 175);
+
+  --accent: rgb(47 91 255);
+  --accent-hover: rgb(33 72 224);
+  --accent-subtle: rgb(236 241 255);
+  --accent-border: rgb(208 220 252);
+
+  --border: rgb(226 230 247);
+  --border-subtle: rgb(236 239 250);
+  --border-strong: rgb(198 206 240);
+
+  --risk-safe: rgb(46 105 77);
+  --risk-safe-bg: rgb(240 246 242);
+  --risk-safe-border: rgb(210 230 216);
+  --risk-review: rgb(122 82 23);
+  --risk-review-bg: rgb(253 247 238);
+  --risk-review-border: rgb(238 220 190);
+  --risk-caution: rgb(139 58 58);
+  --risk-caution-bg: rgb(253 242 242);
+  --risk-caution-border: rgb(240 209 209);
+
+  --shadow-opacity: 0.04;
+  --radius: 14px;
+
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: rgb(13 17 26);
+  --canvas-subtle: rgb(19 24 35);
+  --canvas-card: rgb(22 27 39);
+  --canvas-sidebar: rgb(17 21 31);
+
+  /* "navy" tokens are used for headings / high-emphasis text and for the
+     hard-shadow tint; in dark mode they read as light, near-white tones
+     rather than literal navy. */
+  --navy-950-rgb: 245 247 250;
+  --navy-950: rgb(var(--navy-950-rgb));
+  --navy-900: rgb(229 233 240);
+  --navy-800: rgb(203 211 224);
+  --navy-700: rgb(170 181 199);
+  --navy-600: rgb(140 152 172);
+
+  --ink: rgb(229 233 240);
+  --ink-secondary: rgb(190 198 210);
+  --ink-muted: rgb(142 152 168);
+  --ink-faint: rgb(102 112 128);
+
+  --accent: rgb(97 165 224);
+  --accent-hover: rgb(134 189 235);
+  --accent-subtle: rgb(25 41 58);
+  --accent-border: rgb(42 66 92);
+
+  --border: rgb(42 48 60);
+  --border-subtle: rgb(32 38 49);
+  --border-strong: rgb(60 68 82);
+
+  --risk-safe: rgb(122 201 161);
+  --risk-safe-bg: rgb(20 41 33);
+  --risk-safe-border: rgb(40 70 56);
+  --risk-review: rgb(224 180 109);
+  --risk-review-bg: rgb(44 36 20);
+  --risk-review-border: rgb(74 60 32);
+  --risk-caution: rgb(229 143 143);
+  --risk-caution-bg: rgb(44 24 24);
+  --risk-caution-border: rgb(76 40 40);
+
+  --shadow-opacity: 0.35;
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  /* Canonical tokens -> Tailwind utilities (bg-canvas, text-ink, …) */
+  --color-canvas: var(--canvas);
+  --color-canvas-subtle: var(--canvas-subtle);
+  --color-canvas-card: var(--canvas-card);
+  --color-canvas-sidebar: var(--canvas-sidebar);
+
+  --color-navy-950: var(--navy-950);
+  --color-navy-900: var(--navy-900);
+  --color-navy-800: var(--navy-800);
+  --color-navy-700: var(--navy-700);
+  --color-navy-600: var(--navy-600);
+
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-accent-border: var(--accent-border);
+
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+
+  --color-risk-safe: var(--risk-safe);
+  --color-risk-safe-bg: var(--risk-safe-bg);
+  --color-risk-safe-border: var(--risk-safe-border);
+  --color-risk-review: var(--risk-review);
+  --color-risk-review-bg: var(--risk-review-bg);
+  --color-risk-review-border: var(--risk-review-border);
+  --color-risk-caution: var(--risk-caution);
+  --color-risk-caution-bg: var(--risk-caution-bg);
+  --color-risk-caution-border: var(--risk-caution-border);
+
+  /* Legacy/shadcn aliases, retinted onto the tokens above so existing
+     bg-background / text-foreground / bg-primary / bg-brand / etc. keep
+     working everywhere without a full rewrite. */
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--canvas-card);
+  --color-card-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #ffffff;
+  --color-secondary: var(--canvas-subtle);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--canvas-subtle);
+  --color-muted-foreground: var(--ink-muted);
+  /* shadcn's "accent" is a subtle hover tint, not the brand accent itself —
+     map it onto accent-subtle so ghost/hover states stay gentle. */
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--risk-caution);
+  --color-destructive-foreground: #ffffff;
+  --color-input: var(--border-strong);
+  --color-ring: var(--accent);
+  --color-brand: var(--accent);
+  --color-brand-foreground: #ffffff;
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-card: var(--radius);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    var(--font-geist-sans), system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), "Charter", "New York", Georgia, Cambria, serif;
+  --font-mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+  --shadow-subtle: 0 1px 3px 0 rgb(var(--navy-950-rgb) / var(--shadow-opacity, 0.04));
+  --shadow-elevated: 0 4px 12px 0 rgb(var(--navy-950-rgb) / var(--shadow-opacity, 0.04));
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans antialiased selection:bg-accent/15 selection:text-navy-950;
+  }
+
+  /* Visible, high-contrast focus states everywhere, keyboard-only by
+     default so mouse users don't see a ring on every click. */
+  :focus {
+    outline: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Minimal editorial scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(104, 115, 130, 0.28);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(104, 115, 130, 0.45);
+  }
+
+  /* Reduced motion: disable non-essential animation/transition/scroll
+     effects app-wide for users who request it at the OS level. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Page transition: a short, subtle fade+rise used by <PageTransition>.
+   Automatically neutralized by the reduced-motion rule above. */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-transition-enter {
+  /* `backwards`, not `both`: keeping the final transform would make every
+     position:fixed dialog inside the page position itself against the page. */
+  animation: page-enter 220ms ease backwards;
+}
+
+/* Primary button: vivid accent, dark outline and a hard offset shadow. */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1.6rem;
+  border-radius: 12px;
+  border: 1.5px solid #0a0e1f;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 4px 4px 0 0 #0a0e1f;
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+.btn-primary:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 0 #0a0e1f;
+}
+.dark .btn-primary {
+  border-color: #000;
+  box-shadow: 4px 4px 0 0 #000;
+}
+.dark .btn-primary:active {
+  box-shadow: 1px 1px 0 0 #000;
+}
+
+/* Small mono uppercase label, like table headers. */
+.label-mono {
+  font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}

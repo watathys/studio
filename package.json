@@ -1,0 +1,24 @@
+{
+  "name": "lore-studio",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "turbo run dev --filter=@lore/web",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "studio": "pnpm --filter @lore/renderer studio",
+    "worker": "pnpm --filter @lore/worker-render start",
+    "sound:seed": "pnpm --filter @lore/worker-render sound:seed",
+    "dev:seed": "cd apps/web && ../../workers/render/node_modules/.bin/tsx --env-file=../../.env.local scripts/dev-seed.mts",
+    "dogfood:brand": "cd apps/web && ../../workers/render/node_modules/.bin/tsx --env-file=../../.env.local scripts/brand-dogfood.mts"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13",
+    "typescript": "^5.9.3"
+  }
+}

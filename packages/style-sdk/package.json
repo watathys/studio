@@ -1,0 +1,49 @@
+{
+  "name": "@lore/style-sdk",
+  "version": "0.1.0",
+  "description": "Make a style for Lore Studio: catalog entries, set / character / prop components, a guide, reference frames, and the checks that run on upload.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts",
+    "./static": "./src/node/static.ts",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "lore-style": "./bin/lore-style.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@lore/shared": "workspace:*",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.548",
+    "typescript": "^5.9.3",
+    "vitest": "5.1.2"
+  }
+}
