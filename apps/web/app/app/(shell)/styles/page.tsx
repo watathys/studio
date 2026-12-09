@@ -1,12 +1,6 @@
-import { PagePlaceholder } from "@/components/app/page-placeholder";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Styles · Lore Studio" };
-
-export default function StylesPage() {
-  return (
-    <PagePlaceholder
-      title="Styles"
-      description="Style packs that give your channel one consistent look."
-    />
-  );
+/** Left over from the creator app. The app is now organised around one business; send old links there. */
+export default function Retired() {
+  redirect("/app");
 }

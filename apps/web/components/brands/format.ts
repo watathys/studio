@@ -13,3 +13,9 @@ export function monthLabel(period: string): string {
 }
 
 export const number = (n: number): string => new Intl.NumberFormat("en-GB").format(n);
+
+/** Where a business is read from, for display: `owner/repo`, or the site without `https://www.` and a trailing slash. */
+export function sourceLabel(brand: { source_kind: string; github_repo: string | null; source_url: string }): string {
+  if (brand.source_kind === "github") return brand.github_repo ?? "GitHub";
+  return brand.source_url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+}

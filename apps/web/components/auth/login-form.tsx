@@ -47,7 +47,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
 
   if (status === "sent") {
     return (
-      <div className="rounded-lg border-2 border-foreground p-6" role="status">
+      <div className="rounded-2xl border border-border bg-canvas-card p-6 shadow-subtle" role="status">
         <p className="text-lg font-bold">Check your email.</p>
         <p className="mt-1 text-muted-foreground">
           We sent a sign-in link. Open it in this same browser.
@@ -70,7 +70,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
 
       <form action={sendMagicLink} className="space-y-3">
         <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" autoComplete="email" required placeholder="you@studio.com" />
+        <Input id="email" name="email" type="email" autoComplete="email" required placeholder="you@company.com" />
         <Button type="submit" size="lg" className="w-full" disabled={status === "sending"}>
           <Mail />
           {status === "sending" ? "Sending…" : "Email me a magic link"}
@@ -78,7 +78,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
       </form>
 
       {message ? (
-        <p className="text-sm font-medium text-destructive" role="alert">
+        <p className="text-sm font-medium text-risk-caution" role="alert">
           {message}
         </p>
       ) : null}

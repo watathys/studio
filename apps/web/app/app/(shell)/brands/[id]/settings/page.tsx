@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { VOICES } from "@lore/ai";
 import { MAX_POSTS_PER_WEEK } from "@lore/shared";
 import { getPublishEnv } from "@lore/shared/env";
+import { PageHeader } from "@/components/app/page-header";
 import { AccountPanel } from "@/components/brands/account-panel";
 import { SettingsForm } from "@/components/brands/settings-form";
 import { loadBrandFor } from "@/lib/brands/context";
@@ -9,7 +10,7 @@ import { loadAccount, loadStyleChoices } from "@/lib/brands/data";
 import { getUser, isAdmin } from "@/lib/creators/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export const metadata = { title: "Brand settings · Lore Studio" };
+export const metadata = { title: "Settings · Lore Studio" };
 
 export default async function SettingsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -27,7 +28,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
   }
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
+      <PageHeader title="Settings" description="Style, voice, schedule and where the videos post." />
       <SettingsForm
         key={brand.updated_at}
         brandId={brand.id}

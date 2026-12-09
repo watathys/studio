@@ -22,8 +22,11 @@ export function JobBanner({ active, lastFailed, retry }: { active: JobView[]; la
   return (
     <div className="mb-6 space-y-2" aria-live="polite">
       {active.map((j) => (
-        <p key={j.id} className="rounded-lg border-2 border-input bg-card px-4 py-3 text-sm font-semibold">
-          {WORKING[j.kind]} <span className="font-normal text-muted-foreground">This page updates when it is done.</span>
+        <p key={j.id} className="flex items-center gap-3 rounded-2xl border border-accent-border bg-accent-subtle px-4 py-3 text-sm font-medium text-ink">
+          <span className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" aria-hidden />
+          <span>
+            {WORKING[j.kind]} <span className="font-normal text-ink-secondary">This page updates when it is done.</span>
+          </span>
         </p>
       ))}
       {lastFailed
@@ -31,7 +34,7 @@ export function JobBanner({ active, lastFailed, retry }: { active: JobView[]; la
         .map((j) => {
           const again = retry[j.kind];
           return (
-            <div key={j.id} role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-destructive px-4 py-3 text-sm">
+            <div key={j.id} role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-risk-caution-border bg-risk-caution-bg px-4 py-3 text-sm text-ink">
               <span>
                 <span className="font-semibold">{FAILED[j.kind]}.</span> {j.error}
               </span>

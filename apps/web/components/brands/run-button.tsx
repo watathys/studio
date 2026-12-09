@@ -37,7 +37,7 @@ export function RunButton({ action, confirm, children, ...props }: Props) {
         {pending ? "Working…" : children}
       </Button>
       {error ? (
-        <span role="alert" className="max-w-xs text-sm text-destructive">
+        <span role="alert" className="max-w-xs text-sm text-risk-caution">
           {error}
         </span>
       ) : null}

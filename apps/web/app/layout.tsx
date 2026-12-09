@@ -8,9 +8,9 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const newsreader = Newsreader({ subsets: ["latin"], variable: "--font-newsreader" });
 
 export const metadata: Metadata = {
-  title: "Lore Studio · Idea in. Five hook-tested reels out.",
+  title: "Lore Studio · Your repo in. Your explainer videos out.",
   description:
-    "Turn a video idea into a vertical animated story short with five hook variants, an AI voice, sound and one-click posting as Instagram trial reels.",
+    "Paste your GitHub repo or website. Lore Studio writes your brand brief and makes short animated explainer videos about what you built, every week, for you to approve.",
 };
 
 export const viewport: Viewport = {

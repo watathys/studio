@@ -27,6 +27,7 @@ export function captionsOf(project: PlanProject): CaptionWord[] {
 /** The model's shots plus everything the system already knows, as a full ShotList. */
 export function assembleShotList(shots: Shot[], project: PlanProject): ShotList {
   return {
+    style: project.styleSlug,
     fps: FPS,
     width: WIDTH,
     height: HEIGHT,

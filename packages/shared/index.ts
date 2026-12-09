@@ -2,6 +2,7 @@
 // Env lives in "@lore/shared/env".
 export * from "./database";
 export * from "./safe-redirect";
+export * from "./brand-source";
 export { HookLetterSchema, Id as IdSchema, type HookLetter } from "./schemas/db/common";
 export * from "./schemas/db/jobs";
 export * from "./schemas/db/media";
@@ -15,6 +16,7 @@ export * from "./schemas/style";
 export * from "./schemas/creators";
 export * from "./schemas/brand";
 export * from "./brand-rules";
+export * from "./brand-launch";
 export * from "./schemas/voice";
 export * from "./schemas/plan";
 export * from "./schemas/sound";

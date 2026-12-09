@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "lore-web", "runtimeExecutable": "/bin/sh", "runtimeArgs": ["-c", "cd apps/web && exec /opt/homebrew/bin/node node_modules/next/dist/bin/next dev -p 3100"], "port": 3100 }
+  ]
+}

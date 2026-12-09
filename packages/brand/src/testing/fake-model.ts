@@ -1,5 +1,7 @@
 import type { ModelClient } from "@lore/ai";
-import { HOOK_SECONDS, WORDS_PER_SECOND, type BrandBrief } from "@lore/shared";
+import { HOOK_SECONDS, HookStyleSchema, WORDS_PER_SECOND, type AudienceResearch, type BrandBrief } from "@lore/shared";
+
+const HOOK_STYLES = HookStyleSchema.options;
 
 type Params = Parameters<ModelClient["messages"]["create"]>[0];
 type Message = Awaited<ReturnType<ModelClient["messages"]["create"]>>;
@@ -18,6 +20,8 @@ const toolOf = (params: Params): string => {
 export type FakeModelOptions = {
   /** The brief the model "writes". */
   brief?: BrandBrief;
+  /** What the audience research "finds". Defaults to two quotes from the searched page. */
+  research?: AudienceResearch;
   /** Called with every request, so a test can look at what was asked. */
   onCall?: (tool: string, params: Params) => void;
   /** Make the first answer to `tool` invalid, to watch the retry with the problem fed back. */
@@ -71,6 +75,12 @@ export function fakeBrandModel(options: FakeModelOptions = {}): { client: ModelC
 
 export const HISTORY_URL = "https://example.com/history-of-the-problem";
 
+/** Quotes "found" on the page every fake search returns, so they pass the real check. */
+export const FAKE_QUOTES: AudienceResearch["quotes"] = [
+  { quote: "nothing to drink that isnt beer or water lol", situation: "friends coming over in an hour", where: "reddit", url: HISTORY_URL },
+  { quote: "I always forget to bring something for the host", situation: "on the way to a party", where: "forum", url: HISTORY_URL },
+];
+
 function breakIt(tool: string, input: unknown): unknown {
   const v = structuredClone(input) as Record<string, unknown>;
   if (tool === "submit_script") v.lines = [{ line: "Too short." }];
@@ -83,19 +93,29 @@ function breakIt(tool: string, input: unknown): unknown {
 
 function answer(tool: string, prompt: string, options: FakeModelOptions): unknown {
   switch (tool) {
+    case "submit_research":
+      return options.research ?? { quotes: FAKE_QUOTES };
+
     case "submit_brief":
       return options.brief ?? (() => {
         throw new Error("fakeBrandModel needs a brief to answer submit_brief");
       })();
 
     case "submit_calendar": {
+      const jobCount = [...prompt.matchAll(/^\d+\. .+ \(.+\)$/gm)].length;
       const slots = [...prompt.matchAll(/^slot (\d+) \| [\d-]+ \| ([^|]+) \| pillar \d: (.+)$/gm)];
       return {
         ideas: slots.map((m) => ({
           slot: Number(m[1]),
           title: `${m[2]!.trim()}: idea ${m[1]}`,
           idea: `A short video about ${m[3]!.trim().toLowerCase()} with one true, surprising detail, numbered ${m[1]}.`,
-          hook: { spoken: `Here is surprise number ${m[1]} for you`, on_screen: `Surprise ${m[1]}` },
+          job: jobCount ? (Number(m[1]) % jobCount) + 1 : null,
+          hook: {
+            spoken: `Here is surprise number ${m[1]} for you`,
+            on_screen: `Surprise ${m[1]}`,
+            opening: `A person in the moment, scene number ${m[1]}`,
+            style: HOOK_STYLES[Number(m[1]) % HOOK_STYLES.length],
+          },
         })),
       };
     }

@@ -2,14 +2,15 @@ import { WaitlistForm } from "./waitlist-form";
 
 export function WaitlistSection() {
   return (
-    <section id="waitlist" className="bg-foreground text-background">
-      <div className="relative mx-auto grid max-w-6xl gap-10 px-5 py-16 lg:grid-cols-2 lg:gap-16 lg:py-24">
+    <section id="waitlist" aria-labelledby="waitlist-heading" className="scroll-mt-20 border-t border-border-subtle bg-canvas-subtle">
+      <div className="mx-auto grid max-w-6xl gap-12 px-5 py-24 lg:grid-cols-2 lg:gap-20 lg:py-32">
         <div>
-          <h2 className="text-balance text-4xl font-black leading-none tracking-tight sm:text-6xl">
-            Be first in.
+          <h2 id="waitlist-heading" className="type-display text-[clamp(2.25rem,4.4vw,3.5rem)] text-navy-950">
+            Not ready to connect a repo?
           </h2>
-          <p className="mt-4 max-w-md text-lg text-background/70">
-            Tell us the story you’d make. We’re letting people in a few at a time.
+          <p className="mt-5 max-w-md text-lg leading-relaxed text-ink-secondary">
+            Tell us what you make and we’ll email you when your spot opens. We’re letting
+            teams in a few at a time.
           </p>
         </div>
         <WaitlistForm />

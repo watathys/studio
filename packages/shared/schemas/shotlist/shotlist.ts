@@ -79,6 +79,11 @@ export const CaptionStyleSchema = z.object({
 });
 
 export const ShotListSchema = z.object({
+  /**
+   * The slug of the style this list was planned in: its sets, characters and props only exist in that style, so the
+   * renderer draws it with that style's code. Lists from before styles were recorded leave it out (Lantern Pro).
+   */
+  style: z.string().regex(/^[a-z0-9-]+$/).max(60).optional(),
   fps: z.literal(FPS),
   width: z.literal(WIDTH),
   height: z.literal(HEIGHT),

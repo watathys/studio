@@ -15,33 +15,43 @@ type Props = { item: BrandItem; pillar: string; timeZone: string; canMake: boole
 export function CalendarRow({ item, pillar, timeZone, canMake }: Props) {
   const [note, setNote] = useState(item.founder_note);
   const [message, setMessage] = useState<string | null>(null);
-  const hook = (item.hook_draft ?? {}) as { spoken?: string };
+  const hook = (item.hook_draft ?? {}) as { spoken?: string; opening?: string };
   const open = item.status === "idea";
   const needsNote = item.kind === "build_in_public" && (item.status === "idea" || item.status === "in_review");
 
   return (
-    <li className="rounded-lg border-2 border-input bg-card p-4">
+    <li id={`item-${item.id}`} className="scroll-mt-24 rounded-2xl border border-border bg-canvas-card p-4 shadow-subtle transition-shadow target:ring-2 target:ring-accent sm:p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="font-bold">{day(item.scheduled_for, timeZone)}</span>
-        <span className="text-muted-foreground">{CONTENT_KIND_LABELS[item.kind]}</span>
-        <span className="text-muted-foreground">· {pillar}</span>
+        <span className="font-semibold text-ink">{day(item.scheduled_for, timeZone)}</span>
+        <span className="text-ink-secondary">{CONTENT_KIND_LABELS[item.kind]}</span>
+        <span className="text-ink-secondary">· {pillar}</span>
         <span className="ml-auto">
           <StatusChip status={item.status} />
         </span>
       </div>
-      <h3 className="mt-2 text-lg font-black leading-snug">{item.title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">{item.idea}</p>
-      {hook.spoken ? (
-        <p className="mt-2 text-sm">
-          <span className="font-semibold">Hook draft:</span> “{hook.spoken}”
-        </p>
+      <h3 className="mt-2 font-serif text-xl leading-snug text-navy-950">{item.title}</h3>
+      <p className="mt-1 max-w-[70ch] text-[15px] leading-relaxed text-ink-secondary">{item.idea}</p>
+      {hook.spoken || hook.opening ? (
+        <div className="mt-3 space-y-1 rounded-xl bg-canvas-subtle px-3 py-2 text-sm text-ink">
+          {hook.opening ? (
+            <p>
+              <span className="text-ink-muted">Opens on </span>
+              {hook.opening}
+            </p>
+          ) : null}
+          {hook.spoken ? (
+            <p>
+              <span className="text-ink-muted">Hook draft </span>“{hook.spoken}”
+            </p>
+          ) : null}
+        </div>
       ) : null}
-      {item.note ? <p className="mt-2 text-sm text-destructive">{item.note}</p> : null}
+      {item.note ? <p className="mt-2 text-sm text-risk-caution">{item.note}</p> : null}
 
       {needsNote ? (
         <div className="mt-3 space-y-2">
           <label htmlFor={`note-${item.id}`} className="text-sm font-semibold">
-            What really happened? <span className="font-normal text-muted-foreground">The clip is written from this and nothing else.</span>
+            What really happened? <span className="font-normal text-ink-secondary">The clip is written from this and nothing else.</span>
           </label>
           <Textarea id={`note-${item.id}`} value={note} rows={3} maxLength={2000} onChange={(e) => (setMessage(null), setNote(e.target.value))} placeholder="This week I shipped… It broke when… A customer told me…" />
           <div className="flex items-center gap-3">
@@ -57,7 +67,7 @@ export function CalendarRow({ item, pillar, timeZone, canMake }: Props) {
             >
               Save note
             </Button>
-            {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}
+            {message ? <span className="text-sm text-ink-secondary">{message}</span> : null}
           </div>
         </div>
       ) : null}

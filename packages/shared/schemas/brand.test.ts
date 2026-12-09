@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BrandBriefSchema,
+  BriefDraftSchema,
   BrandSettingsSchema,
   CONTENT_KIND_LABELS,
   ContentKindSchema,
@@ -29,6 +30,17 @@ const brief = {
 };
 
 describe("BrandBriefSchema", () => {
+  it("reads a brief written before moments existed, with none", () => {
+    const parsed = BrandBriefSchema.parse(brief);
+    expect(parsed.jobs).toEqual([]);
+    expect(parsed.audience_words).toEqual([]);
+    expect(parsed.heard).toEqual([]);
+  });
+
+  it("never asks the brief writer for the quotes: they come from the research", () => {
+    expect(Object.keys(BriefDraftSchema.shape)).not.toContain("heard");
+  });
+
   it("takes a complete brief", () => {
     expect(BrandBriefSchema.safeParse(brief).success).toBe(true);
   });

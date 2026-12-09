@@ -87,7 +87,8 @@ export async function draftItem(ctx: DraftContext, item: BrandItem, opts: { rewr
 
 /** What the script is written from: the calendar idea, with the hook draft as the angle the founder liked. */
 function scriptIdea(item: BrandItem): string {
-  const draft = item.hook_draft as { spoken?: string } | null;
+  const draft = item.hook_draft as { spoken?: string; opening?: string } | null;
+  const opening = draft?.opening ? `\nOpen on this scene, what the viewer sees first: ${draft.opening}` : "";
   const angle = draft?.spoken ? `\nThe calendar's draft hook, for the angle only (the real hooks are written later): "${draft.spoken}"` : "";
-  return `${item.title}\n${item.idea}${angle}`;
+  return `${item.title}\n${item.idea}${opening}${angle}`;
 }

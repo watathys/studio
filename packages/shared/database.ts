@@ -185,6 +185,7 @@ export const tableDefs = {
   brand_briefs: defineTable(BrandBriefRowSchema, [
     "id",
     "sources",
+    "reading_note",
     "status",
     "approved_by",
     "approved_at",

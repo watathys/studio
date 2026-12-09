@@ -1,5 +1,6 @@
 export { briefBlock, kindRule, avoidedWordProblems, type BrandContext } from "./context";
 export { writeBrief, briefProblems, type WriteBriefInput } from "./write-brief";
+export { researchAudience, researchProblems, MAX_RESEARCH_SEARCHES, type ResearchAudienceInput } from "./research-audience";
 export {
   fillCalendar,
   calendarPrompt,

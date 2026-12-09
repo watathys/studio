@@ -3,7 +3,7 @@ import type { SourceDoc } from "@lore/shared";
 import { describe, expect, it } from "vitest";
 import { SourceError, type Requester, type Resolver } from "../net/public-fetch";
 import { fitSources } from "../sources/bundle";
-import { chooseDocPaths, exchangeUserCode, installationToken, readRepo, userInstallations } from "../sources/github";
+import { chooseDocPaths, exchangeUserCode, installationToken, readRepo, readRepoReport, userInstallations } from "../sources/github";
 import { createAppJwt, signInstallState, verifyInstallState } from "../sources/github-auth";
 import { choosePages, readWebsite } from "../sources/website";
 
@@ -177,6 +177,54 @@ describe("readRepo", () => {
     expect(docs.map((d) => [d.kind, d.title])).toEqual([["meta", "junbi/junbi on GitHub"], ["readme", "README.md"], ["doc", "docs/pricing.md"], ["manifest", "package.json"]]);
     expect(docs[0]!.text).toContain("Homepage: https://junbi.app");
     expect(docs[1]!.url).toBe("https://github.com/junbi/junbi/blob/main/README.md");
+  });
+
+  it("never downloads key or env files, and reports them so the founder can see", async () => {
+    const asked: string[] = [];
+    const sensitive: Record<string, string> = {
+      ...files,
+      ".env": "SUPABASE_SERVICE_KEY=abc",
+      "AuthKey_N2FB7Z4HRY.p8": "-----BEGIN PRIVATE KEY-----\nxyz\n-----END PRIVATE KEY-----",
+      "docs/setup.md": "Use the key sk_live_51HxYzABCDEFGHIJKLMNOPQRS to test.",
+    };
+    const f = (async (url: string) => {
+      const u = new URL(url);
+      asked.push(decodeURIComponent(u.pathname));
+      if (u.pathname === "/repos/junbi/junbi") return new Response(JSON.stringify({ description: null, homepage: null, html_url: "https://github.com/junbi/junbi", default_branch: "main" }));
+      if (u.pathname === "/repos/junbi/junbi/git/trees/main") return new Response(JSON.stringify({ tree: Object.keys(sensitive).map((path) => ({ path, type: "blob" })) }));
+      const m = u.pathname.match(/^\/repos\/junbi\/junbi\/contents\/(.+)$/);
+      const path = m ? decodeURIComponent(m[1]!) : "";
+      if (sensitive[path] !== undefined) return new Response(JSON.stringify({ content: b64(sensitive[path]!), encoding: "base64", size: sensitive[path]!.length, html_url: `https://x/${path}`, path }));
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const report = await readRepoReport("tok", { owner: "junbi", name: "junbi" }, f);
+    expect(report.skippedSensitive.sort()).toEqual([".env", "AuthKey_N2FB7Z4HRY.p8"]);
+    expect(asked.some((p) => p.endsWith("/.env") || p.endsWith(".p8"))).toBe(false);
+    expect(report.redactions).toBe(1);
+    expect(report.docs.map((d) => d.text).join("\n")).not.toContain("sk_live_51");
+  });
+
+  it("skips a starter-template README and reads the site's index.html instead", async () => {
+    const lovable: Record<string, string> = {
+      "README.md": "# Welcome to your Lovable project\n\n## Project info",
+      "index.html": '<html><head><title>Junbi | Turn your Quizlets &amp; Notes into Podcasts</title><meta name="description" content="Convert your study notes into podcasts."></head></html>',
+    };
+    const f = (async (url: string) => {
+      const u = new URL(url);
+      if (u.pathname === "/repos/w/c") return new Response(JSON.stringify({ description: null, homepage: null, html_url: "https://github.com/w/c", default_branch: "main" }));
+      if (u.pathname === "/repos/w/c/git/trees/main") return new Response(JSON.stringify({ tree: Object.keys(lovable).map((path) => ({ path, type: "blob" })) }));
+      const m = u.pathname.match(/^\/repos\/w\/c\/contents\/(.+)$/);
+      const path = m ? decodeURIComponent(m[1]!) : "";
+      if (lovable[path] !== undefined) return new Response(JSON.stringify({ content: b64(lovable[path]!), encoding: "base64", size: lovable[path]!.length, html_url: `https://x/${path}`, path }));
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const report = await readRepoReport("tok", { owner: "w", name: "c" }, f);
+    expect(report.skippedTemplateReadme).toBe(true);
+    expect(report.docs.map((d) => d.kind)).toEqual(["page"]);
+    const page = report.docs.find((d) => d.kind === "page")!;
+    expect(page.text).toBe("Title: Junbi | Turn your Quizlets & Notes into Podcasts\nDescription: Convert your study notes into podcasts.");
   });
 
   it("says plainly when the app cannot see the repo", async () => {

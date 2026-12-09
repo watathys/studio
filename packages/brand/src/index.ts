@@ -2,6 +2,7 @@ export * from "./net/ip";
 export * from "./net/public-fetch";
 export * from "./text/html";
 export * from "./sources/website";
+export * from "./sources/app-text";
 export * from "./sources/github";
 export * from "./sources/github-auth";
 export * from "./sources/bundle";

@@ -1,12 +1,12 @@
 // Remotion Studio entry. Open it with `pnpm --filter @lore/renderer studio`.
-//  - "StoryShort": the production composition the render worker calls (input props: shotList, hook, audioUrl).
+//  - "StoryShort": the production composition the render worker calls (input props: shotList, hook, audioUrl). It
+//    draws the list in the style it was planned in (`shotList.style`, Lantern Pro when absent): see styles.ts.
 //  - Folders "Samples / <name>": three sample ShotLists x five hooks (A-E), to check the look by eye.
 import React from "react";
 import { Composition, Folder } from "remotion";
 import type { CalculateMetadataFunction } from "remotion";
 import { FPS, HEIGHT, WIDTH, type HookLetter, type ShotList } from "@lore/shared";
-import { StoryShort } from "./StoryShort";
-import { lanternPro } from "./lantern-pro";
+import { styleFor } from "./styles";
 import { HOOKS } from "./samples/build";
 import { SAMPLES, konbiniStory } from "./samples";
 import { buildTimeline } from "./timeline";
@@ -15,13 +15,14 @@ export { FPS, HEIGHT, WIDTH };
 
 type Props = { shotList: ShotList; hook: HookLetter; audioUrl?: string };
 
-const LanternShort: React.FC<Props> = ({ shotList, hook, audioUrl }) => (
-  <StoryShort shotList={shotList} hook={hook} pack={lanternPro} {...(audioUrl ? { audioUrl } : {})} />
-);
+const StyledShort: React.FC<Props> = ({ shotList, hook, audioUrl }) => {
+  const { Composition: Draw } = styleFor(shotList.style);
+  return <Draw shotList={shotList} hook={hook} {...(audioUrl ? { audioUrl } : {})} />;
+};
 
 // Remotion's typing wants a zod-object props type; our props are plain, so the studio sees them as loose records.
 type Loose = Record<string, unknown>;
-const Component = LanternShort as unknown as React.FC<Loose>;
+const Component = StyledShort as unknown as React.FC<Loose>;
 const metadata: CalculateMetadataFunction<Loose> = ({ props }) => {
   const p = props as unknown as Props;
   return { durationInFrames: Math.max(1, buildTimeline(p.shotList, p.hook).totalFrames), fps: p.shotList.fps, width: p.shotList.width, height: p.shotList.height };

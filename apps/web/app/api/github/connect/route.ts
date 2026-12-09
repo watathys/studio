@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { signInstallState, STATE_TTL_S } from "@lore/brand";
 import { getGithubAppEnv } from "@lore/shared/env";
 import { workspaceIdFor } from "@/lib/brands/context";
-import { NONCE_COOKIE } from "@/lib/brands/github";
+import { cleanRepoName, NONCE_COOKIE, PENDING_REPO_COOKIE } from "@/lib/brands/github";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,9 @@ export async function GET(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent("/app/brands/new")}`, request.url));
+  const repo = cleanRepoName(request.nextUrl.searchParams.get("repo"));
+  const comeBack = repo ? `/app/brands/new?source=${encodeURIComponent(`github.com/${repo}`)}` : "/app/brands/new";
+  if (!user) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(comeBack)}`, request.url));
 
   let env;
   try {
@@ -33,6 +35,9 @@ export async function GET(request: NextRequest) {
     env.GITHUB_STATE_SECRET,
   );
   const res = NextResponse.redirect(`https://github.com/apps/${encodeURIComponent(env.GITHUB_APP_SLUG)}/installations/new?state=${encodeURIComponent(state)}`);
-  res.cookies.set(NONCE_COOKIE, nonce, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/api/github", maxAge: STATE_TTL_S });
+  const cookie = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/api/github", maxAge: STATE_TTL_S } as const;
+  res.cookies.set(NONCE_COOKIE, nonce, cookie);
+  if (repo) res.cookies.set(PENDING_REPO_COOKIE, repo, cookie);
+  else res.cookies.delete({ name: PENDING_REPO_COOKIE, path: "/api/github" });
   return res;
 }

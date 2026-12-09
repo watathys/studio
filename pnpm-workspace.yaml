@@ -3,9 +3,15 @@ packages:
   - packages/*
   - workers/*
   - starters/*
+  - styles/*
 
 # Postinstall scripts we allow (pnpm 10 blocks all others by default).
 onlyBuiltDependencies:
   - esbuild
   - sharp
   - "@swc/core"
+
+# One @opentelemetry/api for the whole workspace. Next needs <1.10; when vitest pulled 1.10 the packages got two copies
+# of @supabase/supabase-js, and the web app's client no longer type-checked against @lore/brand's.
+overrides:
+  "@opentelemetry/api": 1.9.1

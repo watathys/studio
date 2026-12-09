@@ -1,4 +1,5 @@
 import "server-only";
+import { staleJobError } from "@lore/brand";
 import {
   BrandBriefSchema,
   BrandItemSchema,
@@ -27,7 +28,7 @@ const fail = (what: string, e: { message: string }): never => {
 
 export type BriefVersion = { id: string; version: number; status: "draft" | "approved"; body: BrandBrief; approvedAt: string | null };
 
-export type JobView = Pick<BrandJob, "id" | "kind" | "status" | "error" | "created_at" | "finished_at">;
+export type JobView = Pick<BrandJob, "id" | "kind" | "status" | "error" | "created_at" | "started_at" | "finished_at">;
 
 export async function listBrands(supabase: Client) {
   const { data, error } = await supabase.from("brands").select("*").order("created_at", { ascending: false });
@@ -67,16 +68,23 @@ export async function loadBriefs(supabase: Client, brandId: string): Promise<Bri
   });
 }
 
-/** Jobs that are running now, plus the newest finished one of each kind (so a failure stays visible until it is retried). */
-export async function loadJobs(supabase: Client, brandId: string): Promise<{ active: JobView[]; lastFailed: JobView[] }> {
+/**
+ * Jobs that are running now, plus the newest finished one of each kind (so a failure stays visible until it is retried).
+ * A job that will never finish (its task was never picked up, or died) counts as failed here, so the page offers a
+ * retry instead of saying "working" forever. The retry clears it in the database (see enqueueBrandJob).
+ */
+export async function loadJobs(supabase: Client, brandId: string, now = new Date()): Promise<{ active: JobView[]; lastFailed: JobView[] }> {
   const { data, error } = await supabase
     .from("brand_jobs")
-    .select("id, kind, status, error, created_at, finished_at")
+    .select("id, kind, status, error, created_at, started_at, finished_at")
     .eq("brand_id", brandId)
     .order("created_at", { ascending: false })
     .limit(30);
   if (error) fail("jobs query failed", error);
-  const rows = (data ?? []) as JobView[];
+  const rows = ((data ?? []) as JobView[]).map((j): JobView => {
+    const stale = staleJobError(j, now);
+    return stale ? { ...j, status: "failed", error: stale } : j;
+  });
   const newestOfKind = new Map<string, JobView>();
   for (const j of rows) if (!newestOfKind.has(j.kind)) newestOfKind.set(j.kind, j);
   return {

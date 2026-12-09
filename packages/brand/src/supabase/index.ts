@@ -10,7 +10,7 @@ import { weekStore } from "./week-store";
 
 export type { Db } from "./db";
 export { flaggedCount } from "./tick-store";
-export { failStaleJobs, STALE_QUEUED_MIN, STALE_RUNNING_MIN } from "./job-store";
+export { failStaleJobs, NEVER_STARTED_ERROR, STALE_QUEUED_MIN, STALE_RUNNING_MIN, staleJobError, TOO_LONG_ERROR, type JobTiming } from "./job-store";
 
 /** Every store brand mode needs, on one service-role client. */
 export function brandStores(db: Db) {

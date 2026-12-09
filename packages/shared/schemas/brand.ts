@@ -28,6 +28,56 @@ export const BriefFactSchema = z.object({
   source: z.url().nullable(),
 });
 
+/** Most moments a brief lists. Every calendar idea is built on one of them. */
+export const MAX_BRIEF_JOBS = 6;
+
+/**
+ * Where a job came from: a source describes it, real people describe it online (research), the model inferred it from
+ * what the product does, or the founder wrote it.
+ */
+export const JobEvidenceSchema = z.enum(["source", "research", "inferred", "founder"]);
+
+/** Most quotes the audience research keeps. */
+export const MAX_AUDIENCE_QUOTES = 12;
+
+/** Where a quote was found. */
+export const QuotePlaceSchema = z.enum(["reddit", "app_review", "tiktok", "youtube", "forum", "article", "other"]);
+
+/**
+ * Something a real person wrote online about the problem the product solves, found by searching before the brief is
+ * written. The moments and audience words are built on these, so they come from the audience and not only the maker.
+ */
+export const AudienceQuoteSchema = z.object({
+  /** Their words, copied as written. */
+  quote: z.string().trim().min(5).max(300),
+  /** The situation they were in when they wrote it ("the night before an organic chemistry final"). */
+  situation: z.string().trim().min(5).max(200),
+  where: QuotePlaceSchema,
+  /** The page it was found on: always a page the search returned. */
+  url: z.url(),
+});
+export type AudienceQuote = z.infer<typeof AudienceQuoteSchema>;
+
+/** What the audience research hands the brief writer. Empty when nothing real was found. */
+export const AudienceResearchSchema = z.object({
+  quotes: z.array(AudienceQuoteSchema).max(MAX_AUDIENCE_QUOTES),
+});
+export type AudienceResearch = z.infer<typeof AudienceResearchSchema>;
+
+/**
+ * A moment in the audience's life when they reach for the product (its job to be done): where they are, what they are
+ * trying to get done, what goes wrong without it, what they do instead, and how the product changes that moment.
+ */
+export const BriefJobSchema = z.object({
+  moment: z.string().trim().min(10).max(200),
+  job: z.string().trim().min(5).max(200),
+  struggle: z.string().trim().min(10).max(300),
+  instead: z.string().trim().min(3).max(200),
+  fix: z.string().trim().min(10).max(300),
+  evidence: JobEvidenceSchema,
+});
+export type BriefJob = z.infer<typeof BriefJobSchema>;
+
 /**
  * What the model knows about a brand when it writes. The founder edits and approves this; nothing is written from an
  * unapproved brief.
@@ -36,6 +86,12 @@ export const BrandBriefSchema = z.object({
   name: z.string().trim().min(1).max(80),
   what_it_is: z.string().trim().min(20).max(600),
   who_its_for: z.string().trim().min(10).max(400),
+  /** The moments people reach for it. Briefs written before these existed have none. */
+  jobs: z.array(BriefJobSchema).max(MAX_BRIEF_JOBS).default([]),
+  /** Words and phrases the audience itself uses about the problem ("cramming", "finals week"). */
+  audience_words: shortList(20, z.string().trim().min(2).max(60)).default([]),
+  /** What real people wrote online about the problem, found before the brief was written. Older briefs have none. */
+  heard: z.array(AudienceQuoteSchema).max(MAX_AUDIENCE_QUOTES).default([]),
   /** The one angle nobody else takes: what makes people stop and think. */
   surprising_angle: z.string().trim().min(10).max(400),
   pillars: z.array(BriefPillarSchema).length(3),
@@ -48,6 +104,15 @@ export const BrandBriefSchema = z.object({
 });
 export type BrandBrief = z.infer<typeof BrandBriefSchema>;
 
+/**
+ * What the model must write: the brief with its moments and audience words filled in, never left empty. The quotes
+ * come from the research step, not from the writer.
+ */
+export const BriefDraftSchema = BrandBriefSchema.omit({ heard: true }).extend({
+  jobs: z.array(BriefJobSchema).min(3).max(MAX_BRIEF_JOBS),
+  audience_words: shortList(20, z.string().trim().min(2).max(60)).min(3),
+});
+
 export const BriefStatusSchema = z.enum(["draft", "approved"]);
 
 export const BriefSourceSchema = z.object({
@@ -58,12 +123,22 @@ export const BriefSourceSchema = z.object({
 });
 export type BriefSource = z.infer<typeof BriefSourceSchema>;
 
+/** What reading the source kept out, shown to the founder next to the brief. Paths only, never contents. */
+export const ReadingNoteSchema = z.object({
+  skipped_sensitive: z.array(z.string().max(300)).max(200).default([]),
+  redactions: z.number().int().nonnegative().default(0),
+  skipped_template_readme: z.boolean().default(false),
+});
+export type ReadingNote = z.infer<typeof ReadingNoteSchema>;
+export const EMPTY_READING_NOTE: ReadingNote = { skipped_sensitive: [], redactions: 0, skipped_template_readme: false };
+
 export const BrandBriefRowSchema = z.object({
   id: Id,
   brand_id: Id,
   version: z.number().int().min(1),
   body: JsonValue,
   sources: JsonValue,
+  reading_note: JsonValue,
   status: BriefStatusSchema,
   approved_by: Id.nullable(),
   approved_at: Timestamp.nullable(),
@@ -182,10 +257,17 @@ export const FORMAT_OF_KIND: Record<ContentKind, z.infer<typeof ProjectFormatSch
   build_in_public: "brand",
 };
 
+/** The kinds of opening a calendar mixes, so a month of hooks does not all sound alike. */
+export const HookStyleSchema = z.enum(["scene", "pov", "contrast", "story", "curiosity", "how_to", "hot_take"]);
+export type HookStyle = z.infer<typeof HookStyleSchema>;
+
 /** The first words of a video, drafted with its idea. The real five hooks are written with the script. */
 export const HookDraftSchema = z.object({
   spoken: z.string().trim().min(1).max(120),
   on_screen: z.string().trim().max(60),
+  /** What the viewer sees in the first two seconds, before a word lands. Older drafts have none. */
+  opening: z.string().trim().max(240).optional(),
+  style: HookStyleSchema.optional(),
 });
 
 export const ItemStatusSchema = z.enum([
@@ -241,9 +323,14 @@ export type BrandItem = z.infer<typeof BrandItemSchema>;
 /** What the model writes for one slot of the calendar. */
 export const CalendarIdeaSchema = z.object({
   slot: z.number().int().min(0),
+  /** Which of the brief's moments the video is built on, numbered from 1 as the brief lists them. Null only when the brief has none, or for a build-in-public clip. */
+  job: z.number().int().min(1).max(MAX_BRIEF_JOBS).nullable(),
   title: z.string().trim().min(3).max(120),
   idea: z.string().trim().min(20).max(800),
-  hook: HookDraftSchema,
+  hook: HookDraftSchema.extend({
+    opening: z.string().trim().min(10).max(240),
+    style: HookStyleSchema,
+  }),
 });
 export type CalendarIdea = z.infer<typeof CalendarIdeaSchema>;
 

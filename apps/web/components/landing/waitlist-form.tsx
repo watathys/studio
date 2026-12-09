@@ -12,7 +12,7 @@ const initial: WaitlistState = { status: "idle" };
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} className="mt-1 text-sm font-medium text-destructive">
+    <p id={id} className="mt-1.5 text-sm font-medium text-risk-caution">
       {message}
     </p>
   );
@@ -23,9 +23,9 @@ export function WaitlistForm() {
 
   if (state.status === "success") {
     return (
-      <div className="rounded-lg border-2 border-background p-8" role="status">
-        <p className="text-3xl font-black">You’re on the list.</p>
-        <p className="mt-2 text-background/70">We’ll email you when your spot opens.</p>
+      <div className="self-start rounded-2xl border border-border bg-canvas-card p-8 shadow-subtle" role="status">
+        <p className="type-display text-3xl text-navy-950">You’re on the list.</p>
+        <p className="mt-2 text-ink-secondary">We’ll email you when your spot opens.</p>
       </div>
     );
   }
@@ -33,9 +33,9 @@ export function WaitlistForm() {
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={action} className="space-y-5 text-foreground" noValidate>
+    <form action={action} className="space-y-5" noValidate>
       <div>
-        <Label htmlFor="email" className="text-background">Email</Label>
+        <Label htmlFor="email" className="text-ink">Work email</Label>
         <Input
           id="email"
           name="email"
@@ -46,13 +46,13 @@ export function WaitlistForm() {
           aria-invalid={!!errors.email}
           aria-describedby={errors.email ? "email-error" : undefined}
           className="mt-2"
-          placeholder="you@studio.com"
+          placeholder="you@company.com"
         />
         <FieldError id="email-error" message={errors.email} />
       </div>
 
       <div>
-        <Label htmlFor="idea" className="text-background">What would you make?</Label>
+        <Label htmlFor="idea" className="text-ink">What does your product do?</Label>
         <Textarea
           id="idea"
           name="idea"
@@ -62,25 +62,9 @@ export function WaitlistForm() {
           aria-invalid={!!errors.idea}
           aria-describedby={errors.idea ? "idea-error" : undefined}
           className="mt-2"
-          placeholder="A lighthouse keeper who finds a door in the sea…"
+          placeholder="One or two lines is plenty."
         />
         <FieldError id="idea-error" message={errors.idea} />
-      </div>
-
-      <div>
-        <Label htmlFor="instagramHandle" className="text-background">Instagram handle</Label>
-        <Input
-          id="instagramHandle"
-          name="instagramHandle"
-          autoComplete="off"
-          autoCapitalize="none"
-          defaultValue={state.values?.instagramHandle}
-          aria-invalid={!!errors.instagramHandle}
-          aria-describedby={errors.instagramHandle ? "ig-error" : undefined}
-          className="mt-2"
-          placeholder="@yourhandle"
-        />
-        <FieldError id="ig-error" message={errors.instagramHandle} />
       </div>
 
       {/* Honeypot: hidden from people and assistive tech, bots fill it. */}
@@ -90,12 +74,12 @@ export function WaitlistForm() {
       </div>
 
       {state.message ? (
-        <p className="text-sm font-medium text-brand" role="alert">
+        <p className="text-sm font-medium text-risk-caution" role="alert">
           {state.message}
         </p>
       ) : null}
 
-      <Button type="submit" size="lg" variant="brand" className="w-full" disabled={pending}>
+      <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={pending}>
         {pending ? "Joining…" : "Join the waitlist"}
       </Button>
     </form>

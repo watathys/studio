@@ -1,5 +1,6 @@
 import { htmlToText, metaDescription, pageTitle, sameHostLinks } from "../text/html";
 import { fetchPublicPage, SourceError, type PublicFetchOptions } from "../net/public-fetch";
+import { readAppText } from "./app-text";
 import type { SourceDoc } from "@lore/shared";
 
 export const MAX_PAGES = 6;
@@ -37,7 +38,8 @@ export function choosePages(home: URL, links: readonly URL[], limit = MAX_PAGES 
 
 /**
  * Reads a founder's website: the home page and up to five more (pricing, about, docs, FAQ, anything the home page
- * links that sounds like one). Only the public pages of that one host, nothing private, nothing behind a login.
+ * links that sounds like one). A site that builds its pages in the browser is read from its own scripts instead (see
+ * app-text). Only the public files of that one host, nothing private, nothing behind a login.
  */
 export async function readWebsite(rawUrl: string, options: PublicFetchOptions = {}): Promise<WebsiteRead> {
   const home = await fetchPublicPage(rawUrl, options);
@@ -63,9 +65,15 @@ export async function readWebsite(rawUrl: string, options: PublicFetchOptions = 
     }
   }
 
-  if (docs.reduce((n, d) => n + d.text.length, 0) < MIN_SITE_CHARS) {
+  const siteChars = () => docs.reduce((n, d) => n + d.text.length, 0);
+  // Too few words in the HTML: the site builds its pages in the browser. Its words are in its own scripts.
+  if (siteChars() < MIN_SITE_CHARS) {
+    const app = await readAppText(homeUrl, home.body, options);
+    if (app) docs.push(app);
+  }
+  if (siteChars() < MIN_SITE_CHARS) {
     throw new SourceError(
-      "We can only read a few words on that site. It probably builds its pages in the browser, which we cannot see. Connect the GitHub repository instead, or use a page that shows its text.",
+      "We can only read a few words on that site, even in the code it sends to the browser. Connect the GitHub repository instead, or use a page that shows its text.",
     );
   }
   return { docs, skipped };

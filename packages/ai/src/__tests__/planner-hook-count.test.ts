@@ -31,6 +31,10 @@ describe("planning a video with three hooks", () => {
     expect(errorMessages(validateShotList(out, PACK))).toEqual([]);
   });
 
+  it("records the style it was planned in, so the renderer draws it with that style", () => {
+    expect(assembleShotList(list.shots, { ...project, styleSlug: "ink-mill" }).style).toBe("ink-mill");
+  });
+
   it("times each hook to its own length", () => {
     expect(partEnd(project, "hook_C")).toBe(3);
     expect(fitShots(list.shots, project).filter((s) => s.part === "hook_C")).toHaveLength(3);

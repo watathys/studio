@@ -1,41 +1,39 @@
-import Link from "next/link";
-import { AppNav } from "@/components/app/app-nav";
+import { BrandRail, BrandTabBar, type BrandSummary } from "@/components/app/brand-nav";
+import { sourceLabel } from "@/components/brands/format";
 import { TopBar } from "@/components/app/top-bar";
 import { PageTransition } from "@/components/page-transition";
-import { getCreditBalance } from "@/lib/credits";
+import { listBrands } from "@/lib/brands/data";
 import { createClient } from "@/lib/supabase/server";
 
-/** The home screens (projects, brands, styles, settings): side rail on desktop, tab bar on mobile. */
+/** The app around one business: business switcher and its sections on the left (desktop) or as tabs (phone). */
 export default async function ShellLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const credits = user ? await getCreditBalance(supabase, user.id) : 0;
+  const rows = user ? await listBrands(supabase) : [];
+  const brands: BrandSummary[] = rows.map(({ brand, inReview, needsYou }) => ({
+    id: brand.id,
+    name: brand.name,
+    source: sourceLabel(brand),
+    waiting: inReview + needsYou,
+  }));
 
   return (
-    <div className="min-h-dvh bg-canvas md:pl-64">
-      {/* Left rail (desktop) */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-border bg-canvas-sidebar p-5 md:flex">
-        <Link
-          href="/app"
-          className="mb-8 px-2 font-serif text-xl font-medium tracking-tight text-navy-950"
-        >
-          Lore Studio<span className="text-accent">.</span>
-        </Link>
-        <AppNav variant="rail" />
+    <div className="min-h-dvh bg-canvas md:pl-[264px]">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[264px] border-r border-border-subtle bg-canvas-sidebar px-4 py-5 md:block">
+        <BrandRail brands={brands} email={user?.email ?? null} />
       </aside>
 
-      <TopBar credits={credits} />
+      <TopBar brands={brands} />
 
-      {/* pb leaves room for the mobile tab bar */}
-      <main className="px-4 pb-28 pt-8 md:px-8 md:pb-12">
+      {/* pb leaves room for the phone tab bar */}
+      <main className="px-4 pb-28 pt-6 md:px-10 md:pb-16 md:pt-10">
         <PageTransition>{children}</PageTransition>
       </main>
 
-      {/* Tab bar (mobile) */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-canvas-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
-        <AppNav variant="tabs" />
+      <div className="material-bar fixed inset-x-0 bottom-0 z-20 border-t border-border-subtle pb-[env(safe-area-inset-bottom)] md:hidden">
+        <BrandTabBar brands={brands} />
       </div>
     </div>
   );

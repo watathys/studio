@@ -1,29 +1,20 @@
 import Link from "next/link";
-import { Coins, LogOut } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { LogOut, UserRound } from "lucide-react";
+import { MobileBrandTitle, type BrandSummary } from "@/components/app/brand-nav";
 
-export function TopBar({ credits }: { credits: number }) {
+/** Phones only: which business you are in, your account, and log out. Desktop has all of this in the side rail. */
+export function TopBar({ brands }: { brands: BrandSummary[] }) {
   return (
-    <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-border bg-canvas/90 px-4 backdrop-blur-md md:px-8">
-      <Link href="/app" className="font-serif text-lg font-medium tracking-tight text-navy-950 md:hidden">
-        Lore<span className="text-accent">.</span>
-      </Link>
-      <div className="ml-auto flex items-center gap-2">
-        <ThemeToggle className="hidden sm:inline-flex" />
-        <div
-          className="flex items-center gap-2 rounded-card border border-border bg-canvas-card px-3 py-1 text-sm font-medium text-ink"
-          title="Credit balance"
-        >
-          <Coins className="size-4 text-accent" aria-hidden />
-          <span>{credits.toLocaleString()}</span>
-          <span className="sr-only">credits</span>
-          <span className="hidden sm:inline font-medium text-ink-muted">credits</span>
-        </div>
+    <header className="material-bar sticky top-0 z-10 flex h-14 items-center justify-between gap-3 border-b border-border-subtle px-4 md:hidden">
+      <MobileBrandTitle brands={brands} />
+      <div className="flex items-center">
+        <Link href="/app/settings" aria-label="Account" className="grid size-11 place-items-center rounded-lg text-ink-secondary hover:text-ink">
+          <UserRound className="size-5" />
+        </Link>
         <form action="/auth/signout" method="post">
-          <Button type="submit" variant="ghost" size="icon" aria-label="Log out">
-            <LogOut />
-          </Button>
+          <button type="submit" aria-label="Log out" className="grid size-11 place-items-center rounded-lg text-ink-secondary hover:text-ink">
+            <LogOut className="size-5" />
+          </button>
         </form>
       </div>
     </header>

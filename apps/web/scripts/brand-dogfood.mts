@@ -3,11 +3,11 @@
 // What it shows you: the brief, the 30-day calendar, a week of scripts and hooks and captions, the way a founder
 // would see them. Check them for anything untrue or off-brand before you invite anyone.
 //
-//   pnpm dogfood:brand -- --name "Kazzi Soda" --url https://example.com                       (the brief only: one model call)
+//   pnpm dogfood:brand -- --name "Kazzi Soda" --url https://example.com                       (the brief only: a web search for what people say, then the brief)
 //   pnpm dogfood:brand -- --name "Junbi" --file ../../../junbi/README.md --file docs.md --stage calendar
 //   pnpm dogfood:brand -- --name "Junbi" --file README.md --stage week --note "I fixed the sync bug that lost cards."
 //
-// Stages are cumulative and cost more as they go: brief (1 call) < calendar (about 3) < week (about 4 calls per video,
+// Stages are cumulative and cost more as they go: brief (2 calls, the first searches the web) < calendar (about 3) < week (about 4 calls per video,
 // and the history videos search the web). The result is written to /tmp as markdown, and printed.
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -78,6 +78,17 @@ say(`## Brand Brief (draft ${started.version}, from ${started.sources} source${s
 say();
 say(`- **What it is:** ${brief.what_it_is}`);
 say(`- **Who it is for:** ${brief.who_its_for}`);
+say(`- **When people reach for it:**`);
+brief.jobs.forEach((j, i) => {
+  say(`  ${i + 1}. **${j.moment}**${j.evidence === "inferred" ? " _(our guess)_" : j.evidence === "research" ? " _(people say this)_" : ""}`);
+  say(`     - Trying to: ${j.job}`);
+  say(`     - Without it: ${j.struggle}`);
+  say(`     - Today: ${j.instead}`);
+  say(`     - With it: ${j.fix}`);
+});
+say(`- **Words the audience uses:** ${brief.audience_words.join(", ")}`);
+say(`- **What people say (${started.heard} found${started.researchError ? `; research failed: ${started.researchError}` : ""}):**`);
+brief.heard.forEach((q) => say(`  - "${q.quote}" (${q.situation}, ${q.where}: ${q.url})`));
 say(`- **The surprising angle:** ${brief.surprising_angle}`);
 brief.pillars.forEach((p, i) => say(`- **Pillar ${i + 1}, ${p.name}:** ${p.description}`));
 say(`- **Tone:** ${brief.tone}`);
@@ -95,10 +106,11 @@ if (stage >= 1) {
   say(`## Calendar (${cal.created} ideas)`);
   say();
   for (const i of [...store.items.values()].sort((a, b) => a.slot - b.slot)) {
-    const hook = (i.hook_draft as { spoken?: string }).spoken ?? "";
+    const hook = i.hook_draft as { spoken?: string; on_screen?: string; opening?: string; style?: string };
     say(`- **${i.scheduled_for.slice(0, 10)}** · ${CONTENT_KIND_LABELS[i.kind]} · pillar ${i.pillar + 1} · ${i.title}`);
     say(`  - ${i.idea}`);
-    say(`  - Hook draft: "${hook}"`);
+    if (hook.opening) say(`  - Opens on (${hook.style}): ${hook.opening}`);
+    say(`  - Hook draft: "${hook.spoken ?? ""}" / on screen: ${hook.on_screen ?? ""}`);
   }
 }
 

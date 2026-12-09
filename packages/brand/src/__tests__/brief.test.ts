@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { brandAi, makeBrief, SourceError } from "../index";
-import { fakeBrandModel } from "../testing/fake-model";
+import { FAKE_QUOTES, fakeBrandModel } from "../testing/fake-model";
 import { KAZZI_BRIEF, KAZZI_SOURCES, makeBrand } from "../testing/fixtures";
 import { MemoryBrandStore } from "../testing/memory-store";
 
@@ -39,6 +39,25 @@ describe("makeBrief", () => {
     const noApp = setup({ source_kind: "github", github_repo: "kazzi/soda", github_installation_id: "11111111-1111-4111-8111-111111111111" });
     noApp.store.installations.set("11111111-1111-4111-8111-111111111111", 42);
     await expect(makeBrief({ store: noApp.store, ai: noApp.ai }, { brandId: noApp.brand.id })).rejects.toThrow(/not set up/);
+  });
+
+  it("searches for what people say first, and writes the brief with it", async () => {
+    const { store, brand, ai, model } = setup();
+    const out = await makeBrief({ store, ai, readSources: async () => KAZZI_SOURCES }, { brandId: brand.id });
+    expect(model.calls[0]!.tool).toBe("submit_research");
+    expect(out).toMatchObject({ heard: FAKE_QUOTES.length });
+    expect(out.researchError).toBeUndefined();
+    expect(store.briefs[0]!.body.heard).toEqual(FAKE_QUOTES);
+    const briefPrompt = model.calls.find((c) => c.tool === "submit_brief")!.prompt;
+    expect(briefPrompt).toContain(FAKE_QUOTES[0]!.quote);
+  });
+
+  it("still writes the brief when the search fails, and says why", async () => {
+    const { store, brand, ai } = setup();
+    const failing = { ...ai, research: async () => Promise.reject(new Error("web search is not enabled")) };
+    const out = await makeBrief({ store, ai: failing, readSources: async () => KAZZI_SOURCES }, { brandId: brand.id });
+    expect(out).toMatchObject({ version: 1, heard: 0, researchError: "web search is not enabled" });
+    expect(store.briefs[0]!.body.heard).toEqual([]);
   });
 
   it("refuses to write a brief from nothing", async () => {

@@ -1,5 +1,6 @@
 import "server-only";
 import { tasks } from "@trigger.dev/sdk";
+import { failStaleJobs } from "@lore/brand";
 import type { BrandJobKind } from "@lore/shared";
 import { getTriggerEnv } from "@lore/shared/env";
 import { UserError } from "@/lib/action-helpers";
@@ -17,10 +18,12 @@ const WORKING_ON: Record<BrandJobKind, string> = {
 /**
  * Creates a `brand_jobs` row and starts the `brand-job` task for it. The database allows one queued or running job of
  * each kind per brand, so a double click lands here as "already working on that", never as two calendars.
- * If the task cannot be started the job is marked failed, so the page can offer a retry.
+ * If the task cannot be started the job is marked failed, so the page can offer a retry. Jobs of this brand that will
+ * never finish are cleared first, so a job lost while the worker was offline does not block the retry.
  */
 export async function enqueueBrandJob(brandId: string, kind: BrandJobKind, payload: Record<string, unknown>, actor: string): Promise<string> {
   const admin = createAdminClient();
+  await failStaleJobs(admin, new Date(), brandId);
   const { data: job, error } = await admin
     .from("brand_jobs")
     .insert({ brand_id: brandId, kind, payload: payload as never, created_by: actor })

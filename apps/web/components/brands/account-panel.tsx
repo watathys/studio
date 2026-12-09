@@ -18,10 +18,10 @@ export function AccountPanel({ brandId, account, adapter, isAdmin }: Props) {
   const [busy, setBusy] = useState(false);
 
   return (
-    <section className="max-w-xl space-y-3 border-t-2 border-input pt-6">
-      <h2 className="text-xl font-black">Instagram account</h2>
+    <section id="instagram" aria-labelledby="instagram-heading" className="scroll-mt-24 space-y-3 rounded-2xl border border-border bg-canvas-card p-5 shadow-subtle sm:p-6">
+      <h2 id="instagram-heading" className="text-[15px] font-semibold text-ink">Instagram</h2>
       {adapter === "dry-run" ? (
-        <p className="rounded-lg border-2 border-input bg-card px-4 py-3 text-sm">
+        <p className="rounded-xl border border-risk-review-border bg-risk-review-bg px-4 py-3 text-sm text-ink">
           This server is in <span className="font-semibold">dry-run</span> mode: posting is rehearsed and nothing reaches Instagram. Connecting an account here only records it.
         </p>
       ) : null}
@@ -29,15 +29,15 @@ export function AccountPanel({ brandId, account, adapter, isAdmin }: Props) {
       {account ? (
         <div className="space-y-2">
           <p>
-            Posting as <span className="font-bold">@{account.handle}</span>
-            {account.status !== "connected" ? <span className="ml-2 font-semibold text-destructive">sign-in expired, connect again</span> : null}
+            Posting as <span className="font-semibold">@{account.handle}</span>
+            {account.status !== "connected" ? <span className="ml-2 font-semibold text-risk-caution">sign-in expired, connect again</span> : null}
           </p>
           <RunButton action={disconnectAccount.bind(null, brandId)} variant="outline" size="sm" confirm="Stop posting to this account? Auto-post is turned off.">
             Disconnect
           </RunButton>
         </div>
       ) : (
-        <p className="text-muted-foreground">No account connected, so videos are made but not posted.</p>
+        <p className="text-ink-secondary">No account connected, so videos are made but not posted.</p>
       )}
 
       {isAdmin ? (
@@ -55,9 +55,9 @@ export function AccountPanel({ brandId, account, adapter, isAdmin }: Props) {
         >
           <Label htmlFor="token">{account ? "Replace the access token" : "Paste a long-lived access token"}</Label>
           <Input id="token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Instagram access token" />
-          <p className="text-sm text-muted-foreground">From the Meta app for an Instagram professional account with publishing permission. It is stored on the server only and is never shown again.</p>
+          <p className="text-sm text-ink-secondary">From the Meta app for an Instagram professional account with publishing permission. It is stored on the server only and is never shown again.</p>
           {error ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-risk-caution">
               {error}
             </p>
           ) : null}
@@ -66,7 +66,7 @@ export function AccountPanel({ brandId, account, adapter, isAdmin }: Props) {
           </Button>
         </form>
       ) : !account ? (
-        <p className="text-sm text-muted-foreground">Connecting Instagram opens to everyone once the app has passed Meta&rsquo;s review.</p>
+        <p className="text-sm text-ink-secondary">Connecting Instagram opens to everyone once the app has passed Meta&rsquo;s review.</p>
       ) : null}
     </section>
   );

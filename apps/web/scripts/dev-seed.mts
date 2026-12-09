@@ -1,5 +1,6 @@
 // LOCAL TESTING ONLY. Run from the repo root:
-//   pnpm dev:seed            create/refresh the test user + 3 sample styles, print a one-click login link
+//   pnpm dev:seed            create/refresh the test user, 3 sample styles, a sample project and a sample business,
+//                            print a one-click login link
 //   pnpm dev:seed --remove   delete all of it again
 //
 // Talks to the Supabase project in .env.local with the service role. Everything it
@@ -10,6 +11,7 @@ import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { CATALOG } from "../../../packages/renderer/src/lantern-pro/catalog";
 import { GUIDE_MD } from "../../../packages/renderer/src/lantern-pro/guide";
+import { removeBrand, seedBrand } from "./dev-sample-brand.mts";
 import { removeProject, seedProject } from "./dev-sample-project.mts";
 
 if (process.env.NODE_ENV === "production") throw new Error("dev-seed refuses to run with NODE_ENV=production");
@@ -40,6 +42,7 @@ async function findUser() {
 }
 
 async function remove() {
+  await removeBrand(db);
   await removeProject(db);
   const { error } = await db.from("styles").delete().or("slug.like.sample-%,slug.eq.lantern-pro");
   if (error) throw error;
@@ -139,5 +142,7 @@ if (process.argv.includes("--remove")) {
   const projectId = await seedProject(db, user.id);
   const base = `${APP_URL}/app/projects/${projectId}`;
   console.log(`Sample project:\n  ${base}\n  ${base}/script\n  ${base}/review`);
-  console.log(`\nOne-click login, opens the project (single use, valid ~1 hour; run \`pnpm dev:seed\` again for a fresh one):\n${await loginLink("/app/projects")}\n`);
+  const brandId = await seedBrand(db, user.id);
+  console.log(`Sample business: ${APP_URL}/app/brands/${brandId}`);
+  console.log(`\nOne-click login, opens the sample business (single use, valid ~1 hour; run \`pnpm dev:seed\` again for a fresh one):\n${await loginLink(`/app/brands/${brandId}`)}\n`);
 }

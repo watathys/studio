@@ -1,0 +1,30 @@
+{
+  "name": "lore-style-ink-mill",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ink Mill: a first-party Lore Studio style built with @lore/style-sdk. Lamp-lit interiors and a dusk village lane, ink-line figures, a camera that never stops. Inspired by the look described in kelano86/style-short (reference/skill/style-short): flat cartoon characters, painted sets, ink outlines, a flying camera. Built fresh with Lore Studio's own engine; no code, art or footage from that repo.",
+  "exports": {
+    ".": "./src/pack.tsx"
+  },
+  "scripts": {
+    "studio": "remotion studio studio/entry.tsx",
+    "check": "lore-style check",
+    "zip": "lore-style pack",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@lore/style-sdk": "workspace:*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@remotion/cli": "4.0.548",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "typescript": "^5.9.3",
+    "vitest": "5.1.2"
+  }
+}

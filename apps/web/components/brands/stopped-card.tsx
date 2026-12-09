@@ -20,13 +20,13 @@ export function StoppedCard({ entry, timeZone, autoPost }: { entry: QueueEntry; 
   const hasVideo = Boolean(item.final_render_id);
 
   return (
-    <article className="space-y-4 rounded-lg border-2 border-destructive/60 bg-card p-5">
+    <article className="space-y-4 rounded-lg border border-risk-caution-border bg-canvas-card p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-ink-secondary">
             {day(item.scheduled_for, timeZone)} · {CONTENT_KIND_LABELS[item.kind]}
           </p>
-          <h3 className="text-xl font-black leading-snug">{item.title}</h3>
+          <h3 className="mt-1 font-serif text-2xl leading-snug tracking-[-0.01em] text-navy-950">{item.title}</h3>
         </div>
         <StatusChip status={item.status} />
       </header>
@@ -36,7 +36,7 @@ export function StoppedCard({ entry, timeZone, autoPost }: { entry: QueueEntry; 
 
       <div className="flex flex-wrap gap-2">
         {item.status === "needs_attention" && hasVideo ? (
-          <RunButton action={resolveItem.bind(null, item.brand_id, item.id, "approve_flagged")} variant="brand">
+          <RunButton action={resolveItem.bind(null, item.brand_id, item.id, "approve_flagged")} variant="default">
             Approve for posting
           </RunButton>
         ) : null}
@@ -59,7 +59,7 @@ export function StoppedCard({ entry, timeZone, autoPost }: { entry: QueueEntry; 
           Drop
         </RunButton>
       </div>
-      {item.publish_token ? <p className="text-sm text-muted-foreground">This one may already be on Instagram, so it will not be rendered again. Check the account before posting again.</p> : null}
+      {item.publish_token ? <p className="text-sm text-ink-secondary">This one may already be on Instagram, so it will not be rendered again. Check the account before posting again.</p> : null}
 
       <form
         className="flex flex-wrap items-end gap-2"
@@ -77,7 +77,7 @@ export function StoppedCard({ entry, timeZone, autoPost }: { entry: QueueEntry; 
         <Button type="submit" size="sm" variant="outline">
           Move
         </Button>
-        {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}
+        {message ? <span className="text-sm text-ink-secondary">{message}</span> : null}
       </form>
     </article>
   );

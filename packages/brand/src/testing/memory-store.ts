@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Brand, BrandBrief, BriefSource, BrandItem, CalendarIdea, ContentKind, Hook, HookLetter, ReportNarrative, ReportStats, ScriptLine } from "@lore/shared";
+import type { Brand, BrandBrief, BriefSource, ReadingNote, BrandItem, CalendarIdea, ContentKind, Hook, HookLetter, ReportNarrative, ReportStats, ScriptLine } from "@lore/shared";
 import { isDryRunId, type PublishAccount } from "../publish/adapter";
 import type { BriefStore } from "../engine/brief";
 import type { JobRecord, JobStore } from "../engine/job";
@@ -85,8 +85,10 @@ export class MemoryBrandStore implements JobStore, BriefStore, TickStore, WeekSt
   async githubInstallationNumber(installationId: string) {
     return this.installations.get(installationId) ?? null;
   }
-  async saveDraftBrief(brandId: string, body: BrandBrief, _sources: BriefSource[]) {
+  readingNotes = new Map<string, ReadingNote>();
+  async saveDraftBrief(brandId: string, body: BrandBrief, _sources: BriefSource[], note: ReadingNote) {
     const id = this.addBrief(brandId, body, false);
+    this.readingNotes.set(id, note);
     return { id, version: this.briefs.filter((b) => b.brandId === brandId).length };
   }
 

@@ -17,6 +17,13 @@ describe("ShotListSchema", () => {
     expect(ShotListSchema.safeParse(list).success).toBe(true);
   });
 
+  it("keeps the style slug the list was planned in, and leaves it out of old lists", () => {
+    const list = validShotList();
+    expect(ShotListSchema.parse({ ...list, style: "ink-mill" }).style).toBe("ink-mill");
+    expect(ShotListSchema.parse(list).style).toBeUndefined();
+    expect(ShotListSchema.safeParse({ ...list, style: "Ink Mill!" }).success).toBe(false);
+  });
+
   it.each([
     ["fps other than 30", (l: ReturnType<typeof validShotList>) => ({ ...l, fps: 24 })],
     ["a landscape frame", (l: ReturnType<typeof validShotList>) => ({ ...l, width: 1920, height: 1080 })],

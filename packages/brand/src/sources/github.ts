@@ -1,6 +1,8 @@
 import type { SourceDoc } from "@lore/shared";
 import { SourceError } from "../net/public-fetch";
+import { metaDescription, pageTitle } from "../text/html";
 import { createAppJwt } from "./github-auth";
+import { isSensitivePath, isTemplateReadme, redactSecrets } from "./secrets";
 
 const API = "https://api.github.com";
 const MAX_DOC_FILES = 8;
@@ -66,7 +68,7 @@ async function readFile(token: string, repo: RepoRef, path: string, ref: string,
 
 /** Which markdown files in a repo are worth reading: the README, then the docs folder, shortest path first. */
 export function chooseDocPaths(paths: readonly string[]): string[] {
-  const md = paths.filter((p) => /\.(md|mdx)$/i.test(p) && !/(^|\/)(node_modules|vendor|\.github)\//i.test(p));
+  const md = paths.filter((p) => /\.(md|mdx)$/i.test(p) && !isSensitivePath(p) && !/(^|\/)(node_modules|vendor|\.github)\//i.test(p));
   const readme = md.filter((p) => /^readme\.(md|mdx)$/i.test(p));
   const docs = md
     .filter((p) => /^docs?\//i.test(p) && !/changelog|license|code[-_]of[-_]conduct|contributing/i.test(p))
@@ -75,11 +77,29 @@ export function chooseDocPaths(paths: readonly string[]): string[] {
   return [...readme, ...root, ...docs].slice(0, MAX_DOC_FILES);
 }
 
+/** The web app's own front page, where single-page apps keep their real title and description. */
+const SITE_INDEX = ["index.html", "public/index.html", "web/index.html", "src/index.html"];
+
+export type RepoReport = {
+  docs: SourceDoc[];
+  /** Files we saw in the tree and did not open because their names say they hold secrets (shown to the founder). */
+  skippedSensitive: string[];
+  /** How many key-shaped strings were removed from the text we did read. */
+  redactions: number;
+  /** A README that was only a starter template, so it was left out. */
+  skippedTemplateReadme: boolean;
+};
+
 /**
  * Reads a repository through the GitHub App: what the repo says about itself (description, homepage), the README, the
- * top-level and docs markdown, and the package description. Read-only: contents and metadata.
+ * top-level and docs markdown, the site's front page and the package description. Read-only: contents and metadata.
  */
 export async function readRepo(token: string, repo: RepoRef, f: GithubFetch = fetch): Promise<SourceDoc[]> {
+  return (await readRepoReport(token, repo, f)).docs;
+}
+
+/** readRepo, plus what was kept out and why, so the founder can see we never touched their secrets. */
+export async function readRepoReport(token: string, repo: RepoRef, f: GithubFetch = fetch): Promise<RepoReport> {
   const auth = { authorization: `Bearer ${token}` };
   const meta = await call<{ description: string | null; homepage: string | null; html_url: string; default_branch: string; topics?: string[] }>(
     f,
@@ -87,8 +107,12 @@ export async function readRepo(token: string, repo: RepoRef, f: GithubFetch = fe
     auth,
   );
   const docs: SourceDoc[] = [];
+  let redactions = 0;
+  let skippedTemplateReadme = false;
   const push = (kind: SourceDoc["kind"], url: string, title: string, text: string) => {
-    const t = text.trim().slice(0, MAX_DOC_CHARS);
+    const clean = redactSecrets(text);
+    redactions += clean.count;
+    const t = clean.text.trim().slice(0, MAX_DOC_CHARS);
     if (t) docs.push({ kind, url, title, chars: t.length, text: t });
   };
 
@@ -106,11 +130,29 @@ export async function readRepo(token: string, repo: RepoRef, f: GithubFetch = fe
     `${API}/repos/${repo.owner}/${repo.name}/git/trees/${encodeURIComponent(meta.default_branch)}?recursive=1`,
     auth,
   );
-  const files = tree.tree.filter((t) => t.type === "blob").map((t) => t.path);
+  const all = tree.tree.filter((t) => t.type === "blob").map((t) => t.path);
+  const skippedSensitive = all.filter(isSensitivePath);
+  const files = all.filter((p) => !isSensitivePath(p));
 
   for (const path of chooseDocPaths(files)) {
     const file = await readFile(token, repo, path, meta.default_branch, f);
-    if (file) push(/^readme/i.test(path) ? "readme" : "doc", file.url, path, file.text);
+    if (!file) continue;
+    const isReadme = /^readme/i.test(path);
+    if (isReadme && isTemplateReadme(file.text)) {
+      skippedTemplateReadme = true;
+      continue;
+    }
+    push(isReadme ? "readme" : "doc", file.url, path, file.text);
+  }
+
+  const index = SITE_INDEX.find((p) => files.includes(p));
+  if (index) {
+    const file = await readFile(token, repo, index, meta.default_branch, f);
+    if (file) {
+      const title = pageTitle(file.text);
+      const description = metaDescription(file.text);
+      push("page", file.url, index, [title && `Title: ${title}`, description && `Description: ${description}`].filter(Boolean).join("\n"));
+    }
   }
 
   if (files.includes("package.json")) {
@@ -135,7 +177,7 @@ export async function readRepo(token: string, repo: RepoRef, f: GithubFetch = fe
   if (docs.length === 0 || docs.every((d) => d.kind === "meta")) {
     throw new SourceError("That repository has no README or docs we can read.");
   }
-  return docs;
+  return { docs, skippedSensitive, redactions, skippedTemplateReadme };
 }
 
 // ---- Sign-in step: proves the person connecting an installation really has access to it ----

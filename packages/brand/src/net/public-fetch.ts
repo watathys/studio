@@ -26,6 +26,8 @@ export type PublicFetchOptions = {
   maxBytes?: number;
   timeoutMs?: number;
   maxRedirects?: number;
+  /** Content types to accept. Default: text, HTML, XML and JSON. */
+  contentTypes?: RegExp;
 };
 
 const DEFAULTS = { maxBytes: 1_500_000, timeoutMs: 8000, maxRedirects: 4 };
@@ -146,7 +148,7 @@ export async function fetchPublicPage(raw: string, options: PublicFetchOptions =
     }
     if (res.status < 200 || res.status >= 300) throw new SourceError(`That page answered with an error (${res.status}).`);
     const contentType = res.headers["content-type"] ?? "text/plain";
-    if (!TEXT_TYPES.test(contentType)) throw new SourceError("That address is not a web page.");
+    if (!(options.contentTypes ?? TEXT_TYPES).test(contentType)) throw new SourceError("That address is not a web page.");
     return { url: url.toString(), contentType, body: res.body };
   }
   throw new SourceError("That page redirects too many times.");

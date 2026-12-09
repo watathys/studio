@@ -2,6 +2,7 @@ import {
   fillCalendar,
   generateHooks,
   generateScript,
+  researchAudience,
   writeBrief,
   writeCaption,
   writeReportNarrative,
@@ -14,6 +15,7 @@ import {
  */
 export function brandAi(client?: ModelClient) {
   return {
+    research: (input: Parameters<typeof researchAudience>[0]) => researchAudience(input, { client }),
     brief: (input: Parameters<typeof writeBrief>[0]) => writeBrief(input, { client }),
     calendar: (input: Parameters<typeof fillCalendar>[0]) => fillCalendar(input, { client }),
     script: (input: Parameters<typeof generateScript>[0], options: Omit<NonNullable<Parameters<typeof generateScript>[1]>, "client">) =>

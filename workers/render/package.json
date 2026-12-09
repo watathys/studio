@@ -8,7 +8,8 @@
     "start": "tsx --env-file=../../.env.local src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "sound:seed": "tsx --env-file=../../.env.local src/sound/seed.ts"
+    "sound:seed": "tsx --env-file=../../.env.local src/sound/seed.ts",
+    "register-styles": "tsx --env-file=../../.env.local src/styles/register-cli.ts"
   },
   "dependencies": {
     "@lore/ai": "workspace:*",

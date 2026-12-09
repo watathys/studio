@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import { EmptyState, PageHeader } from "@/components/app/page-header";
+import { Button } from "@/components/ui/button";
 import { ReviewCard } from "@/components/brands/review-card";
 import { StoppedCard } from "@/components/brands/stopped-card";
 import { loadBrandFor } from "@/lib/brands/context";
@@ -17,33 +20,61 @@ export default async function QueuePage({ params }: { params: Promise<{ id: stri
   const [briefs, queue] = await Promise.all([loadBriefs(supabase, brand.id), loadQueue(supabase, brand.id)]);
   const avoid = briefs.find((b) => b.status === "approved")?.body.words_to_avoid ?? [];
 
-  if (!queue.review.length && !queue.stopped.length) {
+  const total = queue.review.length + queue.stopped.length;
+  const header = (
+    <PageHeader
+      title="Approval queue"
+      description={
+        brand.auto_post
+          ? "One pass each: read the script, pick a hook, approve. Approved videos get their voice, picture and sound, then post on their day."
+          : "One pass each: read the script, pick a hook, approve. Auto-post is off, so approved videos wait until you turn it on in Settings."
+      }
+    />
+  );
+
+  if (!total) {
     return (
-      <p className="rounded-lg border-2 border-dashed border-input p-8 text-muted-foreground">
-        Nothing is waiting for you. Use <span className="font-semibold text-foreground">Make this week</span> on the Calendar to write the next videos; they land here for one pass of approval.
-      </p>
+      <>
+        {header}
+        <EmptyState
+          title="Nothing is waiting for you"
+          action={
+            <Button asChild variant="outline">
+              <Link href={`/app/brands/${brand.id}/calendar`}>Open the calendar</Link>
+            </Button>
+          }
+        >
+          Each week&rsquo;s videos land here for one pass of approval. To make the next ones now, use Make this week on the calendar.
+        </EmptyState>
+      </>
     );
   }
 
   return (
-    <div className="space-y-10">
-      {queue.stopped.length ? (
-        <section className="space-y-4">
-          <h2 className="text-2xl font-black">Needs you ({queue.stopped.length})</h2>
-          {queue.stopped.map((e) => (
-            <StoppedCard key={e.item.id} entry={e} timeZone={brand.timezone} autoPost={brand.auto_post} />
-          ))}
-        </section>
-      ) : null}
-      {queue.review.length ? (
-        <section className="space-y-4">
-          <h2 className="text-2xl font-black">To approve ({queue.review.length})</h2>
-          <p className="text-sm text-muted-foreground">Approved videos get their voice, picture and sound, then post on their day.{brand.auto_post ? "" : " Auto-post is off, so they wait until you turn it on in Settings."}</p>
-          {queue.review.map((e) => (
-            <ReviewCard key={`${e.item.id}-${e.item.updated_at}`} entry={e} avoid={avoid} timeZone={brand.timezone} />
-          ))}
-        </section>
-      ) : null}
-    </div>
+    <>
+      {header}
+      <div className="space-y-12">
+        {queue.stopped.length ? (
+          <section aria-labelledby="stopped-heading" className="space-y-4">
+            <h2 id="stopped-heading" className="flex items-baseline gap-3 text-[15px] font-semibold text-ink">
+              Needs you <span className="text-[13px] font-normal text-ink-muted">{queue.stopped.length} stopped before posting</span>
+            </h2>
+            {queue.stopped.map((e) => (
+              <StoppedCard key={e.item.id} entry={e} timeZone={brand.timezone} autoPost={brand.auto_post} />
+            ))}
+          </section>
+        ) : null}
+        {queue.review.length ? (
+          <section aria-labelledby="review-heading" className="space-y-4">
+            <h2 id="review-heading" className="flex items-baseline gap-3 text-[15px] font-semibold text-ink">
+              To approve <span className="text-[13px] font-normal text-ink-muted">{queue.review.length} {queue.review.length === 1 ? "video" : "videos"}</span>
+            </h2>
+            {queue.review.map((e) => (
+              <ReviewCard key={`${e.item.id}-${e.item.updated_at}`} entry={e} avoid={avoid} timeZone={brand.timezone} />
+            ))}
+          </section>
+        ) : null}
+      </div>
+    </>
   );
 }

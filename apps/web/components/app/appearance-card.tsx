@@ -15,8 +15,9 @@ export function AppearanceCard() {
 
   return (
     <section className="space-y-2">
-      <h2 className="label-mono">Appearance</h2>
-      <div className="rounded-card border border-border bg-canvas-card p-5 shadow-subtle">
+      <h2 className="text-[15px] font-semibold text-ink">Appearance</h2>
+      <div className="rounded-2xl border border-border bg-canvas-card p-5 shadow-subtle">
+        <p className="mb-3 text-sm text-ink-secondary">Light unless you choose otherwise. System follows your device.</p>
         <div className="flex items-center gap-2" role="radiogroup" aria-label="Appearance">
           {THEME_OPTIONS.map((opt) => (
             <button
@@ -25,7 +26,7 @@ export function AppearanceCard() {
               role="radio"
               aria-checked={preference === opt.id}
               onClick={() => setTheme(opt.id)}
-              className={`flex-1 flex items-center justify-center gap-2 rounded-card border px-3 py-2.5 text-xs font-medium transition-colors ${
+              className={`flex-1 flex items-center justify-center gap-2 min-h-11 rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors ${
                 preference === opt.id
                   ? "border-accent bg-accent-subtle text-accent"
                   : "border-border bg-canvas-subtle text-ink-secondary hover:text-navy-950"

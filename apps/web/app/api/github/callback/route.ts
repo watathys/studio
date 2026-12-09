@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { exchangeUserCode, SourceError, userInstallations, verifyInstallState } from "@lore/brand";
 import { getGithubAppEnv } from "@lore/shared/env";
-import { NONCE_COOKIE } from "@/lib/brands/github";
+import { cleanRepoName, NONCE_COOKIE, PENDING_REPO_COOKIE } from "@/lib/brands/github";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 const back = (request: NextRequest, error?: string) => {
   const res = NextResponse.redirect(new URL(`/app/brands/new${error ? `?error=${error}` : ""}`, request.url));
   res.cookies.delete({ name: NONCE_COOKIE, path: "/api/github" });
+  res.cookies.delete({ name: PENDING_REPO_COOKIE, path: "/api/github" });
   return res;
 };
 
@@ -61,8 +62,10 @@ export async function GET(request: NextRequest) {
       .single();
     if (saved.error || !saved.data) throw new Error(saved.error?.message ?? "no row");
 
-    const res = NextResponse.redirect(new URL(`/app/brands/new?installation=${saved.data.id}`, request.url));
+    const repo = cleanRepoName(request.cookies.get(PENDING_REPO_COOKIE)?.value);
+    const res = NextResponse.redirect(new URL(`/app/brands/new?installation=${saved.data.id}${repo ? `&repo=${encodeURIComponent(repo)}` : ""}`, request.url));
     res.cookies.delete({ name: NONCE_COOKIE, path: "/api/github" });
+    res.cookies.delete({ name: PENDING_REPO_COOKIE, path: "/api/github" });
     return res;
   } catch (e) {
     console.error("[github] install callback failed:", e instanceof Error ? e.message : e);
