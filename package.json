@@ -15,6 +15,7 @@
     "worker": "pnpm --filter @lore/worker-render start",
     "sound:seed": "pnpm --filter @lore/worker-render sound:seed",
     "dev:seed": "cd apps/web && ../../workers/render/node_modules/.bin/tsx --env-file=../../.env.local scripts/dev-seed.mts",
+    "styles:register": "cd apps/web && ../../workers/render/node_modules/.bin/tsx --env-file=../../.env.local scripts/styles-register.mts",
     "dogfood:brand": "cd apps/web && ../../workers/render/node_modules/.bin/tsx --env-file=../../.env.local scripts/brand-dogfood.mts"
   },
   "devDependencies": {
