@@ -1,11 +1,12 @@
 // The plan for one (ShotList, hook) in a flat style: who stands where on the plate, at what size, holding what, and the
 // camera over it. Pure data: the drawers draw from it and the hit map projects `flatViewAt`, so a tap on the preview
 // points at what was on screen. A style gives its sets and the heights of its people; everything else is shared.
-import type { HookLetter, Shot, ShotList } from "@lore/shared";
+import { paceOf, type HookLetter, type Pace, type Shot, type ShotList } from "@lore/shared";
 import { buildTimeline, captionsFor, type PlacedShot } from "../timeline";
 import type { FrameView, ProxyObject, ScenePlan } from "../types";
 import { actAt, type Part, type Reach } from "./act";
-import { aimLayer, flatCamAt, FRAME, glide, LAYERS, toScreen, WHIP_OVER, type FlatCam, type View } from "./camera";
+import { CALM_CLOSE } from "./calm";
+import { aimLayer, calmGlide, flatCamAt, FRAME, glide, LAYERS, takenOver, toScreen, type FlatCam, type View } from "./camera";
 import { Director, wholeSign } from "./direct";
 import { clamp, hashStr, rng } from "./geom";
 import { CROWD_BY_ID, PROP_BY_ID, type FlatProp } from "./props";
@@ -70,7 +71,7 @@ export interface FlatShot<S extends FlatSet = FlatSet> {
   seed: number;
   cam: (t: number) => FlatCam;
 }
-export interface FlatPlan<S extends FlatSet = FlatSet> { fps: number; totalFrames: number; shots: FlatShot<S>[] }
+export interface FlatPlan<S extends FlatSet = FlatSet> { pace: Pace; fps: number; totalFrames: number; shots: FlatShot<S>[] }
 
 /** Props are drawn for a person of this height. */
 export const PROP_UNIT = 560;
@@ -187,10 +188,18 @@ function aim(shot: Shot, set: FlatSet, cast: readonly Placed[], props: FlatPlace
   return { x: (lo + hi) / 2, y: 940, zoom: fitted(hi - lo, 1.35) };
 }
 
+/** A peaceful film keeps its distance, and keeps what somebody holds in the picture while it drifts. */
+function calmView(v: View, cast: readonly Placed[]): View {
+  const only = cast.length === 1 ? cast[0]! : undefined;
+  const aside = only?.holds && v.zoom > 1.4 ? (only.facing || 1) * only.h * 0.1 : 0;
+  return cast.length ? { ...v, x: v.x + aside, zoom: Math.min(v.zoom, CALM_CLOSE) } : v;
+}
+
 export function buildFlatPlan<S extends FlatSet>(style: FlatStyle<S>, list: ShotList, hook: HookLetter): FlatPlan<S> {
+  const pace = paceOf(style.slug);
   const tl = buildTimeline(list, hook);
   const words = captionsFor(list, hook).map((w) => w.s);
-  const director = new Director(hashStr(`${list.shots[0]?.id ?? ""}${hook}${style.slug}`), style.hold, style.reach);
+  const director = new Director(hashStr(`${list.shots[0]?.id ?? ""}${hook}${style.slug}`), style.hold, style.reach, pace);
   const shots: FlatShot<S>[] = [];
   for (const placed of tl.shots) {
     const shot = placed.shot;
@@ -205,13 +214,14 @@ export function buildFlatPlan<S extends FlatSet>(style: FlatStyle<S>, list: Shot
     const samePart = prev?.placed.shot.part === shot.part;
     const samePlace = !!prev && prev.set.id === set.id && prev.light === light;
     const match = !!prev && samePart && samePlace && shot.transition === "match";
-    const view = aim(shot, set, stood, props, sign);
+    const aimed = aim(shot, set, stood, props, sign);
+    const view = pace === "calm" ? calmView(aimed, stood) : aimed;
     const trans = prev && !samePlace ? director.transition(prev, shot.transition === "whip", a, tl.fps, b - a) : null;
     const d = director.stage({ shot, hard: !trans, set, cast: stood, sign, view, a, b, words, prev: prev ?? null, kept: match || samePlace });
     const own = (t: number) => flatCamAt(d.rig, t);
-    const cam = match ? glide(prev!.cam, own, a) : own;
+    const cam = !match ? own : pace === "calm" ? calmGlide(prev!.cam, own, a) : glide(prev!.cam, own, a);
     const cropped = d.rig.reframes.map((r) => !wholeSign(set, r.view));
-    const signShown = (t: number): boolean => !cropped[d.rig.reframes.reduce((n, r, i) => (t >= r.at + (r.how === "whip" ? WHIP_OVER / 2 : 0) ? i : n), -1)];
+    const signShown = (t: number): boolean => !cropped[d.rig.reframes.reduce((n, r, i) => (t >= takenOver(r) ? i : n), -1)];
     shots.push({
       signShown,
       placed, set, light, a, b, enter: !prev ? "first" : match ? "match" : trans ? "trans" : "cut", trans,
@@ -219,7 +229,7 @@ export function buildFlatPlan<S extends FlatSet>(style: FlatStyle<S>, list: Shot
       seed: hashStr(shot.id), cam,
     });
   }
-  return { fps: tl.fps, totalFrames: tl.totalFrames, shots };
+  return { pace, fps: tl.fps, totalFrames: tl.totalFrames, shots };
 }
 
 /** The shot drawn at a frame: the one whose span holds it, else the nearest. */

@@ -1,6 +1,7 @@
 // Puts our own styles (catalog, guide, preview clip) in the database in .env.local, so the app can offer them.
 //   pnpm styles:register            says what it would do
 //   pnpm styles:register --write    does it
+//   ... --only=watercolor,impasto   just these
 //
 // Only adds and updates first-party styles, never deletes. A version is never rewritten, since projects depend on it:
 // a style whose catalog or guide changed gets a new version. Clips come from packages/renderer/out/previews/<slug>.mp4.
@@ -12,6 +13,7 @@ import { STYLE_PREVIEWS_BUCKET } from "../../../packages/shared/index";
 import { FIRST_PARTY_STYLE_DATA, RETIRED_STYLES, type FirstPartyStyle } from "../../../packages/renderer/src/style-data";
 
 const WRITE = process.argv.includes("--write");
+const ONLY = process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".length).split(",");
 const CLIPS = join(process.cwd(), "../../packages/renderer/out/previews");
 
 const url = process.env.SUPABASE_URL;
@@ -51,6 +53,10 @@ async function register(s: FirstPartyStyle): Promise<string> {
   return says;
 }
 
+const offered = FIRST_PARTY_STYLE_DATA.filter((s) => !RETIRED_STYLES.includes(s.slug));
+const unknown = ONLY?.filter((slug) => !offered.some((s) => s.slug === slug)) ?? [];
+if (unknown.length) throw new Error(`No such style: ${unknown.join(", ")}`);
+
 console.log(`${WRITE ? "Writing to" : "Dry run on"} ${new URL(url).host}`);
-for (const s of FIRST_PARTY_STYLE_DATA) if (!RETIRED_STYLES.includes(s.slug)) console.log(" ", await register(s));
+for (const s of offered) if (!ONLY || ONLY.includes(s.slug)) console.log(" ", await register(s));
 if (!WRITE) console.log("Nothing was changed. Add --write to do it.");

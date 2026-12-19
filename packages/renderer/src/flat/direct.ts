@@ -1,13 +1,14 @@
 // The director: decides, shot by shot, how each flat film moves. How people arrive, what they do on the beat, when the
 // view jumps and how one place turns into the next. It draws from shuffled bags, so nothing comes round again until
 // everything else has been used, and it lands its beats on spoken words. The same list always gives the same film.
-import type { Shot } from "@lore/shared";
+import type { Pace, Shot } from "@lore/shared";
 import { actAt, handAt, isLow, nextPose, type Accent, type Entrance, type Part, type Reach } from "./act";
+import { CALM_CLOSE } from "./calm";
 import { FRAME, layerCam, LAYERS, toScreen, type FlatRig, type Reframe, type View } from "./camera";
 import { hash, hashStr, rng } from "./geom";
 import { boardView, peopleView, type FlatCast, type FlatShot } from "./plan";
 import type { FlatSet } from "./sets";
-import { FRAMES, type Box, type Transition, type TransKind } from "./transitions";
+import { CALM_SIGNATURE, FRAMES, type Box, type Transition, type TransKind } from "./transitions";
 
 type Stood = Omit<FlatCast, "part">;
 
@@ -37,6 +38,12 @@ const LIVELY = new Set<Accent>(["hop", "double", "step", "lean_in"]);
 const QUIET = new Set<Accent>(["lean_in", "shake", "slump", "step"]);
 /** A hard cut takes its turn too: on its own it would be dull, between two big moves it is a rest. */
 const KINDS: readonly (TransKind | "cut")[] = ["cut", "whip_x", "whip_y", "slam", "split", "strips", "fall", "iris", "spin", "bars", "signature"];
+/** What a peaceful film draws from instead: people are there already or stroll in, and one place melts or slides into the next. */
+const CALM_ENTRANCES: readonly Entrance[] = ["there", "walk"];
+const CALM_ACCENTS: readonly Accent[] = ["step", "lean_in", "slump"];
+const CALM_KINDS: readonly (TransKind | "cut")[] = ["cut", "dissolve", "slide", "curtain", "wipe", "rise", "signature"];
+const CALM_BEAT = 2; // seconds
+const CALM_SECOND_VIEW = 2.5; // a shot this long gets a second view, seconds
 const READ = 0.85; // seconds
 const TITLE_FOOT = 440; // how far down the frame a title reaches, pixels
 /** Moves that already change the view half way. */
@@ -69,21 +76,23 @@ export class Director {
   private readonly entrances: Bag<Entrance>;
   private readonly accents: Bag<Accent>;
   private readonly kinds: Bag<TransKind | "cut">;
+  private readonly calm: boolean;
   private side: 1 | -1 = 1;
   private sincePortal = 9;
   private lastKind: TransKind | "cut" | null = null;
 
-  constructor(private readonly seed: number, /** how much farther out and higher this style's people hold things than the shared rig says, of 560 */ private readonly hold: readonly [number, number] = [0, 0], private readonly reach?: Reach) {
+  constructor(private readonly seed: number, /** how much farther out and higher this style's people hold things than the shared rig says, of 560 */ private readonly hold: readonly [number, number] = [0, 0], private readonly reach?: Reach, pace: Pace = "lively") {
     const r = rng(seed + 3);
-    this.entrances = new Bag(ENTRANCES, r);
-    this.accents = new Bag(ACCENTS, r);
-    this.kinds = new Bag(KINDS, r);
+    this.calm = pace === "calm";
+    this.entrances = new Bag(this.calm ? CALM_ENTRANCES : ENTRANCES, r);
+    this.accents = new Bag(this.calm ? CALM_ACCENTS : ACCENTS, r);
+    this.kinds = new Bag(this.calm ? CALM_KINDS : KINDS, r);
   }
 
   /** Moments inside the shot where something new happens, each on a spoken word if there is one near. */
   private beats(a: number, b: number, words: readonly number[]): number[] {
     const D = b - a;
-    const n = D < 0.95 ? 0 : Math.max(1, Math.round(D / BEAT) - 1);
+    const n = D < (this.calm ? 1.6 : 0.95) ? 0 : Math.max(1, Math.round(D / (this.calm ? CALM_BEAT : BEAT)) - 1);
     return Array.from({ length: n }, (_, i) => {
       const want = a + (D * (i + 1)) / (n + 1);
       const word = words.filter((w) => Math.abs(w - want) < 0.28).sort((p, q) => Math.abs(p - want) - Math.abs(q - want))[0];
@@ -102,21 +111,23 @@ export class Director {
     const close = (at: number) => (reframes.filter((r) => r.at <= at + 0.01).pop()?.view ?? q.view).zoom > 1.9; // a jump would leave the frame
     const parts = cast.map((c, i): Part => {
       const low = isLow(c.face);
-      const calm = new Set<Entrance>(["walk", "slide", "pop"]);
+      const calm = new Set<Entrance>(["walk", "slide", "pop", "there"]);
       const here = q.kept || (!q.prev && i === 0);
       const entrance: Entrance = here ? "there" : move === "track" && i === 0 && !tight ? "walk"
-        : this.entrances.next((e) => (low ? calm.has(e) : true) && (tight ? e === "slide" || e === "pop" : true));
+        : this.entrances.next((e) => (low ? calm.has(e) : true) && (tight ? e === "slide" || e === "pop" || e === "there" : true));
       const from = cast.length > 1 ? (c.facing === 1 ? -1 : 1) : ((-side) as 1 | -1);
       return {
+        ...(this.calm ? { calm: true, ...(q.sign || shot.text?.some((t) => t.kind === "title") ? { wordsAbove: true } : {}) } : {}),
         pose: c.pose, then: nextPose(c.pose, c.face), face: c.face, ...(c.holds ? { holds: c.holds } : {}), facing: c.facing, entrance, from,
         delay: (!q.prev ? 0 : q.hard ? -0.16 : 0.02) + i * 0.14, h: c.h, seed: hashStr(`${shot.id}${c.char}`) + i,
-        beats: beats.map((at) => ({ at: at - a + i * 0.14, do: this.accents.next((x) => (low ? QUIET : LIVELY).has(x) && !(x === "hop" && (tight || words || close(at)))) })),
+        beats: beats.map((at) => ({ at: at - a + i * 0.14, do: this.accents.next((x) => (low ? QUIET : LIVELY).has(x) && !(this.calm && x === "step" && (tight || cast.length > 1)) && !(x === "hop" && (tight || words || close(at)))) })),
       };
     });
     const jolts = parts.filter((p) => p.entrance === "hop").map((p) => a + p.delay + 0.2);
     return {
       parts,
       rig: {
+        ...(this.calm ? { calm: true } : {}),
         view: q.view, move, k: shot.camera.intensity, side, a, b, beat: beats[0] ?? a + (b - a) * 0.4, seed: this.seed + hashStr(shot.id), jolts,
         first: move === "tilt_reveal" && q.sign && shot.camera.framing !== "insert" ? boardView(q.set) ?? undefined : undefined,
         reframes,
@@ -128,6 +139,7 @@ export class Director {
   private reframes(q: StageInput, beats: readonly number[], side: 1 | -1): Reframe[] {
     const { cast, shot } = q;
     if (!cast.length) return [];
+    if (this.calm) return this.secondLook(q, beats);
     const planned = TURNS.has(shot.camera.move) ? beats.slice(1) : (shot.camera.move === "track" || shot.camera.move === "crane_up") && q.b - q.a < 1.8 ? [] : beats;
     // words on a board get time to be read before the view leaves them
     const usable = q.sign ? [...new Set(planned.map((at) => Math.max(at, q.a + READ)))].filter((at) => at < q.b - 0.4) : planned;
@@ -154,20 +166,34 @@ export class Director {
     return out;
   }
 
+  /** A peaceful shot has one second look at most: a quiet cut to somebody's face, or a slow slide out to everyone. */
+  private secondLook(q: StageInput, beats: readonly number[]): Reframe[] {
+    const { cast, shot, view } = q;
+    const at = beats.find((t) => t >= q.a + (q.sign ? READ * 2 : READ) && t < q.b - READ);
+    if (at === undefined || q.b - q.a < CALM_SECOND_VIEW || TURNS.has(shot.camera.move) || shot.text?.some((t) => t.kind === "title")) return [];
+    const listener = cast[cast.length - 1]!;
+    const face = { ...peopleView([listener], "close"), zoom: CALM_CLOSE };
+    const choices = view.zoom > 1.4 ? [peopleView(cast, "wide")] : [face, peopleView(cast, "medium")];
+    const next = choices[Math.floor(hash(this.seed % 991, hashStr(shot.id) % 977) * choices.length)]!;
+    if (Math.max(next.zoom / view.zoom, view.zoom / next.zoom) < 1.2) return [];
+    return [{ at, view: next, how: next.zoom > view.zoom ? "cut" : "glide", roll: 0 }];
+  }
+
   /** How the film gets from `prev` into the next place; null = a hard cut. */
   transition(prev: FlatShot, whip: boolean, at: number, fps: number, length: number): Transition | null {
     this.sincePortal++;
     const seed = prev.seed + Math.round(at * 100);
     const door = this.door(prev, at);
-    const kind = whip ? (this.lastKind === "whip_x" ? "whip_y" : "whip_x") : door && this.sincePortal > 3 ? "portal" : this.kinds.next((k) => k !== this.lastKind);
+    const kind = this.calm ? this.kinds.next((k) => k !== this.lastKind) : whip ? (this.lastKind === "whip_x" ? "whip_y" : "whip_x") : door && this.sincePortal > 3 ? "portal" : this.kinds.next((k) => k !== this.lastKind);
     if (kind === "portal") this.sincePortal = 0;
     this.lastKind = kind;
     if (kind === "cut") return null;
+    const full = this.calm && kind === "signature" ? CALM_SIGNATURE : FRAMES[kind];
     const lead = prev.cast[0];
     const cam = prev.cam(at);
     const [hx, hy] = lead ? toScreen(cam, lead.x, lead.y - lead.h * 0.86) : [540, 800];
     const eye: Box = { x: Math.min(980, Math.max(100, hx)), y: Math.min(1500, Math.max(200, hy)), w: 0, h: 0 };
-    return { kind, frames: Math.max(5, Math.min(FRAMES[kind], Math.round(length * fps * 0.4))), dir: hash(seed, 2) > 0.5 ? 1 : -1, seed, from: kind === "portal" ? door! : eye };
+    return { kind, frames: Math.max(5, Math.min(full, Math.round(length * fps * 0.4))), dir: hash(seed, 2) > 0.5 ? 1 : -1, seed, from: kind === "portal" ? door! : eye };
   }
 
   /** A lit screen or a framed board on screen that the next place can open in. */

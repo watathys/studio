@@ -18,8 +18,8 @@ export interface CritterSpec {
   width?: number;
 }
 
-/** bobs per second: the whole film keeps this time */
-export const BEAT = 2.1;
+/** bobs per second: the whole film keeps this time, an easy stroll */
+export const BEAT = 1.1;
 const HOSE = 19;
 const NECK = -304;
 
@@ -83,7 +83,7 @@ const bow = (c: Color): Shape[] => [...[-1, 1].map((k) => blob([[0, -290], [k * 
 /** The beat, for somebody at `t` seconds: how low they are, and how far the loose things on top lag behind. */
 const bob = (t: number): { dip: number; squash: number; sway: number } => {
   const a = t * Math.PI * BEAT;
-  return { dip: 15 * (1 - Math.abs(Math.sin(a))) ** 2, squash: 0.035 * Math.cos(a * 2 - 0.7), sway: 0.16 * Math.sin(a - 0.9) };
+  return { dip: 4.5 * (1 + Math.cos(a * 2)), squash: 0.018 * Math.cos(a * 2 - 0.7), sway: 0.1 * Math.sin(a - 0.9) };
 };
 
 export function critter(s: CritterSpec, st: FigureState): Groups {

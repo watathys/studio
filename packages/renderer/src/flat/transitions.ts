@@ -1,11 +1,13 @@
 // How one shot turns into the next. Each transition is pure data per frame: where the old and the new picture sit on
 // screen, what they are cut to and how far they smear. The styles only have to draw that. Screen pixels, 1080 x 1920.
 import { FRAME } from "./camera";
-import { clamp, ellipse, easeOut, hash, lerp, rect, snap, type Pt } from "./geom";
+import { clamp, easeInOut, ellipse, easeOut, hash, lerp, rect, snap, type Pt } from "./geom";
 import type { Role } from "./shapes";
 
 export type TransKind =
   | "whip_x" | "whip_y" | "slam" | "split" | "strips" | "fall" | "portal" | "iris" | "spin" | "bars"
+  /** the peaceful ones */
+  | "dissolve" | "slide" | "rise" | "curtain" | "wipe"
   /** a style's own: the starburst, the paint, the lights going out */
   | "signature";
 
@@ -14,12 +16,14 @@ export interface Transition { kind: TransKind; frames: number; dir: 1 | -1; seed
 
 /** Where a picture sits: moved, scaled and turned about the middle of the frame. */
 export interface Sit { x: number; y: number; s: number; a: number }
-export interface TransLayer { pic: "from" | "to"; sit: Sit; /** only inside this outline, on screen */ clip?: readonly Pt[]; /** how far it smears, pixels */ smear?: Pt; /** ... or turns, radians */ swirl?: number }
+export interface TransLayer { pic: "from" | "to"; sit: Sit; /** only inside this outline, on screen */ clip?: readonly Pt[]; /** how far it smears, pixels */ smear?: Pt; /** ... or turns, radians */ swirl?: number; /** how solid it is, 0..1 */ alpha?: number }
 export interface TransFrame { layers: readonly TransLayer[]; deco: readonly { p: readonly Pt[]; c: Role }[]; /** how far along, 0..1 */ u: number }
 
 const [W, H] = [FRAME.w, FRAME.h];
 const HOME: Sit = { x: 0, y: 0, s: 1, a: 0 };
-export const FRAMES: Readonly<Record<TransKind, number>> = { whip_x: 9, whip_y: 9, slam: 10, split: 11, strips: 12, fall: 13, portal: 12, iris: 11, spin: 11, bars: 11, signature: 11 };
+export const FRAMES: Readonly<Record<TransKind, number>> = { whip_x: 9, whip_y: 9, slam: 10, split: 11, strips: 12, fall: 13, portal: 12, iris: 11, spin: 11, bars: 11, signature: 11, dissolve: 20, slide: 24, rise: 24, curtain: 26, wipe: 24 };
+/** A style's own transition, taken slowly. */
+export const CALM_SIGNATURE = 28;
 
 /** Falls, hits, bounces once. */
 const bounce = (u: number): number => (u < 0.5 ? (u / 0.5) ** 2 : 1 - 0.05 * (1 - ((u - 0.75) / 0.25) ** 2));
@@ -107,6 +111,22 @@ export function transitionAt(tr: Transition, n: number): TransFrame | null {
       const clip: Pt[] = dir > 0 ? [[-40, -20], ...edge(x), [-40, H + 20]] : [[W + 40, -20], ...edge(W - x).map(([px, py]) => [px, py] as const), [W + 40, H + 20]];
       const band = (o: number, w: number, c: Role) => { const b = dir > 0 ? x + o : W - x - o - w; return { p: [[b + slant / 2, -20], [b + w + slant / 2, -20], [b + w - slant / 2, H + 20], [b - slant / 2, H + 20]] as Pt[], c }; };
       return done([{ pic: "from", sit: HOME }, { pic: "to", sit: HOME, clip }], [band(-30, 210, "accent"), band(180, 130, "accent3"), band(310, 80, "accent2"), band(470, 40, "accent")]);
+    }
+    case "dissolve": return done([{ pic: "from", sit: HOME }, { pic: "to", sit: HOME, alpha: easeInOut(u) }]);
+    case "slide": case "rise": { // the next page slides over this one, which gives way a little
+      const k = easeInOut(u);
+      const at = (d: number): Sit => (tr.kind === "slide" ? { ...HOME, x: dir * W * d } : { ...HOME, y: H * d });
+      return done([{ pic: "from", sit: at(-0.28 * k) }, { pic: "to", sit: at(1 - k) }]);
+    }
+    case "curtain": { // the old picture parts down the middle, like the curtains of a small theatre
+      const go = easeInOut(u) * (W / 2 + 40);
+      const half = (s: 1 | -1): TransLayer => ({ pic: "from", sit: { ...HOME, x: s * go }, clip: rect(s < 0 ? -40 - go : W / 2 + go, -40, W / 2 + 40, H + 80) });
+      return done([{ pic: "to", sit: HOME }, half(-1), half(1)]);
+    }
+    case "wipe": {
+      const x = lerp(-260, W + 260, easeInOut(u));
+      const clip: Pt[] = dir > 0 ? [[-60, -60], [x + 180, -60], [x - 180, H + 60], [-60, H + 60]] : [[W + 60, -60], [W - x - 180, -60], [W - x + 180, H + 60], [W + 60, H + 60]];
+      return done([{ pic: "from", sit: HOME }, { pic: "to", sit: HOME, clip }]);
     }
     default: return done([{ pic: "from", sit: HOME }, { pic: "to", sit: HOME }]);
   }

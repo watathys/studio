@@ -1,5 +1,5 @@
 // Builds a flat style's catalog from its sets and people; poses, faces, lights, props and crowds are shared.
-import { LANTERN_PRO_FACES, LANTERN_PRO_LIGHTS, LANTERN_PRO_POSES, type CatalogEntry, type StyleCatalog } from "@lore/shared";
+import { type Pace, LANTERN_PRO_FACES, LANTERN_PRO_LIGHTS, LANTERN_PRO_POSES, type CatalogEntry, type StyleCatalog } from "@lore/shared";
 import { CROWDS, PROPS } from "./props";
 
 const entry = ({ id, description }: CatalogEntry): CatalogEntry => ({ id, description });
@@ -17,7 +17,20 @@ const CAMERA_MOVES: CatalogEntry[] = [
   { id: "swoop", description: "Swings in on a steep tilt and rights itself; the most dramatic move, once or twice per short." },
 ];
 
-export const flatCatalog = (sets: readonly CatalogEntry[], characters: readonly CatalogEntry[]): StyleCatalog => ({
+/** ... and as a peaceful style moves them. */
+const CALM_MOVES: CatalogEntry[] = [
+  { id: "push", description: "A slow, even drift to the side; the everyday move." },
+  { id: "punch_in", description: "Rests on a wider view, then makes one quiet cut closer on a word; for the thing that matters." },
+  { id: "pull_out", description: "Eases back a little to show more of the place; good for an ending or a new thought." },
+  { id: "crane_down", description: "Sinks gently from above and comes to rest on the subject; good for arriving somewhere." },
+  { id: "crane_up", description: "Rises slowly the whole time; hopeful, good for an ending." },
+  { id: "tilt_reveal", description: "Rests on the sign or what is up high, then slides down to the people." },
+  { id: "orbit", description: "A slow swing from one side to the other while the background slides behind; shows depth." },
+  { id: "track", description: "Strolls along the set while the first person walks in." },
+  { id: "swoop", description: "A soft slanting drift, down and across; the most movement this style has." },
+];
+
+export const flatCatalog = (sets: readonly CatalogEntry[], characters: readonly CatalogEntry[], pace: Pace = "lively"): StyleCatalog => ({
   sets: sets.map(entry),
   lights: LANTERN_PRO_LIGHTS,
   characters: characters.map(entry),
@@ -25,5 +38,5 @@ export const flatCatalog = (sets: readonly CatalogEntry[], characters: readonly 
   faces: LANTERN_PRO_FACES,
   props: PROPS.map(entry),
   crowds: CROWDS.map(entry),
-  cameraMoves: CAMERA_MOVES,
+  cameraMoves: pace === "calm" ? CALM_MOVES : CAMERA_MOVES,
 });

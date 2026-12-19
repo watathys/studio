@@ -1,6 +1,6 @@
 // One story told in each flat style ("How a small shop got its customers back"), so the looks can be compared shot by
 // shot. Between them the hooks and the body walk every place, every light, a sign, held props, crowds and a match cut.
-import type { ShotList } from "@lore/shared";
+import { paceOf, type ShotList } from "@lore/shared";
 import { makeShotList, person as p } from "./build";
 
 /** Which of a style's people play the parts, and the places it tells them in. */
@@ -9,6 +9,7 @@ export interface FlatPlaces { shop: string; office: string; street: string; home
 
 export const flatStory = (style: string, c: FlatCastList, s: FlatPlaces): ShotList => ({
   ...makeShotList({
+    ...(paceOf(style) === "calm" ? { stretch: 1.4 } : {}),
     hookLines: {
       A: "Your best customers left. You never asked them why.",
       B: "One text brought half of them back.",
@@ -38,7 +39,8 @@ export const flatStory = (style: string, c: FlatCastList, s: FlatPlaces): ShotLi
         { set: s.show, light: "day", move: "tilt_reveal", framing: "insert", dur: 1.5, text: [{ kind: "sign", words: "4 MINUTES" }] },
       ],
     },
-    bodyLine: "Make a list of everyone who stopped coming. Send each one a short, honest text. Ask one question. Then fix the thing they tell you. People come back to places that listen.",
+    bodyLine: paceOf(style) === "calm" ? "Make a list of everyone who stopped coming. Send each one a short, honest text. Ask one question, and wait for the answer. Then fix the one thing they tell you. It takes a little while. People come back to places that listen."
+      : "Make a list of everyone who stopped coming. Send each one a short, honest text. Ask one question. Then fix the thing they tell you. People come back to places that listen.",
     body: [
       { set: s.board, light: "day", move: "push", framing: "wide", dur: 2, cast: [p(c.helper, "point", "happy", -0.9, 0, "marker")], text: [{ kind: "sign", words: "1. MAKE A LIST" }] },
       { set: s.office, light: "day", move: "orbit", framing: "medium", dur: 2, cast: [p(c.owner, "open", "thinking", -0.8, 0), p(c.helper, "chest", "proud", 0.7, 0, "phone")] },

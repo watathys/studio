@@ -117,8 +117,9 @@ export const RUBBER_HOSE_LOOK: Look<CritterSpec> = {
   stir(ctx, layer, _shot, s) {
     if (layer === "back") return;
     const b = Math.sin(s * Math.PI * BEAT);
+    const up = 0.5 * (1 - Math.cos(s * 2 * Math.PI * BEAT));
     ctx.translate(FRAME.w / 2, FLOOR);
-    ctx.transform(1 - 0.005 * Math.abs(b), 0, 0.009 * b, 1 + 0.014 * Math.abs(b), 0, 0);
+    ctx.transform(1 - 0.002 * up, 0, 0.005 * b, 1 + 0.006 * up, 0, 0);
     ctx.translate(-FRAME.w / 2, -FLOOR);
   },
   /** an iris, the way these cartoons have always changed the scene */
@@ -129,7 +130,8 @@ export const RUBBER_HOSE_LOOK: Look<CritterSpec> = {
     const k = shut ? 1 - u * 2 : u * 2 - 1;
     const [x, y] = shut ? [tr.from.x + tr.from.w / 2, tr.from.y + tr.from.h / 2] : [FRAME.w / 2, FRAME.h * 0.45];
     const r = 1400 * k * k + 40 * k;
-    trace(ctx, ellipse(x, y, r + 26, r + 26, 60));
+    const rim = r + 26 * Math.min(1, k * 6); // shut means shut
+    trace(ctx, ellipse(x, y, rim, rim, 60));
     ctx.fillStyle = PALETTE.accent;
     ctx.fill();
     ctx.save();

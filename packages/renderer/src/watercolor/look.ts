@@ -121,11 +121,11 @@ export const WATERCOLOR_LOOK: Look<FigureSpec> = {
   /** drops fall on the wet paper and spread */
   live(ctx, shot, wall, t) {
     for (let i = 0; i < 7; i++) {
-      const q = (t * 0.55 + i * 0.143) % 1;
-      const n = Math.floor(t * 0.55 + i * 0.143);
+      const q = (t * 0.32 + i * 0.143) % 1;
+      const n = Math.floor(t * 0.32 + i * 0.143);
       const r = (k: number) => hash(i * 7 + n, k, shot.set.id.length);
       const c = ([mix(wall, "#d9705f", 0.5), mix(wall, "#6fa5bd", 0.6), PAPER] as const)[i % 3]!;
-      const size = (16 + r(3) * 46) * Math.min(1, q * 5) ** 0.5;
+      const size = (16 + r(3) * 46) * Math.min(1, q * 3) ** 0.5;
       ctx.save();
       ctx.globalAlpha = 0.6 * Math.min(1, (1 - q) * 2.4);
       trace(ctx, wobble(ellipse(40 + r(1) * 1000, 90 + r(2) * 420, size, size * 0.92, 26), size * 0.2, i + 1));

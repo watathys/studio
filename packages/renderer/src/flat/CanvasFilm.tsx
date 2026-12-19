@@ -7,7 +7,7 @@ import { Captions } from "../engine/captions";
 import { captionsFor } from "../timeline";
 import { FRAME, toScreen } from "./camera";
 import { loadFlatFonts } from "./fonts";
-import { hash, land } from "./geom";
+import { easeInOut, hash, land } from "./geom";
 import { castBox, flatShotIndexAt, type FlatPlan, type FlatShot } from "./plan";
 
 export interface Drawer { frame(f: number): void; dispose(): void }
@@ -38,17 +38,24 @@ export const slap = (s: number, n: number): React.CSSProperties => ({
   transform: `translateY(${(5 * Math.sin(s * 3 + n)).toFixed(2)}px) rotate(${((hash(n, 4) - 0.5) * 34 * land(s, 0.4) + 0.9 * Math.sin(s * 2.2 + n * 2)).toFixed(2)}deg) scale(${(1 + 1.3 * land(s, 0.32)).toFixed(3)})`,
 });
 
+/** In a peaceful film words come up softly and hang still. */
+export const fadeUp = (s: number): React.CSSProperties => {
+  const k = easeInOut(s / 0.7);
+  return { display: "inline-block", opacity: k, transform: `translateY(${(16 * (1 - k)).toFixed(2)}px)` };
+};
+
 export function Overlays({ plan, lettering }: { plan: FlatPlan; lettering: Lettering }) {
   const f = useCurrentFrame();
   const shot = plan.shots[flatShotIndexAt(plan, f)];
   if (!shot) return null;
   const s = (f - shot.placed.a) / plan.fps - 0.12;
+  const calm = plan.pace === "calm";
   const spot = shot.label ? labelSpot(shot, f / plan.fps) : null;
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      {shot.title && <div style={{ position: "absolute", left: "7%", right: "7%", top: "9%", textAlign: "center", fontSize: 98, lineHeight: 1.05, ...lettering.title }}>{shot.title.split(" ").map((w, i, all) => <React.Fragment key={i}><span style={slap(s - i * 0.13, i)}>{w}</span>{i < all.length - 1 ? " " : ""}</React.Fragment>)}</div>}
-      {shot.sign && !shot.set.board && <div style={{ position: "absolute", left: "50%", top: "19%", transform: "translateX(-50%)", padding: "16px 40px", fontSize: 66, lineHeight: 1.1, textAlign: "center", maxWidth: "82%", boxSizing: "border-box", width: "max-content", ...lettering.label, rotate: `${(6 * land(s, 0.4)).toFixed(2)}deg`, scale: (1 + 0.9 * land(s, 0.34)).toFixed(3), opacity: s < 0 ? 0 : 1 }}>{shot.sign}</div>}
-      {spot && <div style={{ position: "absolute", left: spot.x, top: spot.y, transform: "translate(-50%, -100%)", padding: "8px 28px", fontSize: 52, whiteSpace: "nowrap", ...lettering.label, rotate: `${(-3 + 14 * land(s - 0.3, 0.4)).toFixed(2)}deg`, scale: (1 + 1.1 * land(s - 0.3, 0.34)).toFixed(3), opacity: s < 0.3 ? 0 : 1 }}>{shot.label}</div>}
+      {shot.title && <div style={{ position: "absolute", left: "7%", right: "7%", top: "9%", textAlign: "center", fontSize: 98, lineHeight: 1.05, ...lettering.title }}>{shot.title.split(" ").map((w, i, all) => <React.Fragment key={i}><span style={calm ? fadeUp(s - i * 0.2) : slap(s - i * 0.13, i)}>{w}</span>{i < all.length - 1 ? " " : ""}</React.Fragment>)}</div>}
+      {shot.sign && !shot.set.board && <div style={{ position: "absolute", left: "50%", top: "19%", transform: "translateX(-50%)", padding: "16px 40px", fontSize: 66, lineHeight: 1.1, textAlign: "center", maxWidth: "82%", boxSizing: "border-box", width: "max-content", ...lettering.label, ...(calm ? { opacity: easeInOut(s / 0.7) } : { rotate: `${(6 * land(s, 0.4)).toFixed(2)}deg`, scale: (1 + 0.9 * land(s, 0.34)).toFixed(3), opacity: s < 0 ? 0 : 1 }) }}>{shot.sign}</div>}
+      {spot && <div style={{ position: "absolute", left: spot.x, top: spot.y, transform: "translate(-50%, -100%)", padding: "8px 28px", fontSize: 52, whiteSpace: "nowrap", ...lettering.label, ...(calm ? { rotate: "-2deg", opacity: easeInOut((s - 0.5) / 0.7) } : { rotate: `${(-3 + 14 * land(s - 0.3, 0.4)).toFixed(2)}deg`, scale: (1 + 1.1 * land(s - 0.3, 0.34)).toFixed(3), opacity: s < 0.3 ? 0 : 1 }) }}>{shot.label}</div>}
     </AbsoluteFill>
   );
 }

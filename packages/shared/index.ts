@@ -31,6 +31,7 @@ export * from "./schemas/catalog-id";
 export * from "./schemas/shotlist/parts";
 export * from "./schemas/shotlist/shotlist";
 export * from "./schemas/stylepack";
+export * from "./pace";
 export * from "./validate-shotlist";
 export * from "./timeline";
 export * from "./packs/lantern-pro-vocabulary";

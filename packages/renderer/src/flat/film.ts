@@ -6,7 +6,7 @@ import { compose } from "./composite";
 import type { Drawer } from "./CanvasFilm";
 import { foregroundOf, foregroundSlide } from "./foreground";
 import { marksFor, type Mark } from "./fx";
-import { ellipse, limb, TAU } from "./geom";
+import { easeInOut, ellipse, limb, TAU } from "./geom";
 import { trace, type Ctx } from "./ink";
 import type { Groups, Job, Kind, Look } from "./look";
 import { flatShotIndexAt, PROP_UNIT, type FlatPlan, type FlatShot } from "./plan";
@@ -34,11 +34,13 @@ export class FilmDrawer<S> implements Drawer {
   private readonly from = frameCanvas();
   private readonly to = frameCanvas();
   private plates: Plates[] = [];
+  private readonly calm: boolean;
 
   constructor(canvas: HTMLCanvasElement, private readonly plan: FlatPlan, private readonly look: Look<S>) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("flat film: no 2D canvas");
     this.ctx = ctx;
+    this.calm = plan.pace === "calm";
   }
 
   frame(f: number): void {
@@ -158,7 +160,7 @@ export class FilmDrawer<S> implements Drawer {
       look.stir?.(ctx, at, shot, shot.enter === "first" ? s + 9 : s); // the first frame is the cover: everything stands
       plate(img);
       after?.();
-      if (shot.sign && shot.signShown(time) && set.board?.layer === at) this.sign(ctx, shot, shot.enter === "match" ? 9 : s);
+      if (shot.sign && shot.signShown(time) && set.board?.layer === at) this.sign(ctx, shot, shot.enter === "match" || (this.calm && shot.enter === "first") ? 9 : s); // the cover has its words
     });
     if (plates.sky) within(LAYERS.back * 0.7, () => {
       plate(plates.sky!);
@@ -179,13 +181,13 @@ export class FilmDrawer<S> implements Drawer {
     layer("mid", plates.mid);
     ctx.save();
     apply(ctx, cam);
-    for (const e of shot.extras) this.person(ctx, look.extras[e.who]!, e, extraAt(e, acted), undefined, this.job(shot, "extra", 0, two, e.x), time + (e.seed % 5) * 0.09);
+    for (const e of shot.extras) this.person(ctx, look.extras[e.who]!, e, extraAt(e, acted * (this.calm ? 0.6 : 1)), undefined, this.job(shot, "extra", 0, two, e.x), time + (e.seed % 5) * 0.09);
     for (const c of shot.cast) {
       const def = look.cast[c.char];
       if (def) this.person(ctx, def.spec, c, actAt(c.part, acted), c.holds, this.job(shot, "person", 0, two, c.x), time);
     }
     shot.props.forEach((p, i) => {
-      const { k, a, on } = signPop(shot.enter === "trans" ? s + 0.02 : 9, i, shot.seed); // things land too
+      const { k, a, on } = signPop(shot.enter === "trans" && !this.calm ? s + 0.02 : 9, i, shot.seed); // things land too
       if (!on) return;
       ctx.save();
       ctx.translate(p.x, p.y);
@@ -217,9 +219,10 @@ export class FilmDrawer<S> implements Drawer {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     fit.lines.forEach((line, i) => {
-      const pop = signPop(since, i, shot.seed);
+      const pop = this.calm ? { on: true, k: 1, a: 0 } : signPop(since, i, shot.seed);
       if (!pop.on) return;
       ctx.save();
+      if (this.calm) ctx.globalAlpha = easeInOut((since + 0.1 - i * 0.3) / 0.6); // a line at a time, as if it were being painted
       ctx.translate(b.x + b.w / 2, b.y + b.h / 2 + (i - (fit.lines.length - 1) / 2) * fit.size * 1.12 + fit.size * 0.04);
       ctx.rotate(pop.a);
       ctx.scale(pop.k, pop.k);

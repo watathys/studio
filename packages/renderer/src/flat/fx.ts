@@ -64,6 +64,17 @@ function mood(face: string, cx: number, cy: number, r: number, j: number, s: num
   }
 }
 
+/** In a peaceful film nothing bursts: big feelings get a few slow sparkles, shocks none at all. */
+const QUIETER: Readonly<Record<string, string>> = { excited: "happy", joy: "happy", laugh: "happy", surprised: "neutral", shocked: "neutral" };
+
+const GLAD = new Set(["happy", "proud", "amused"]);
+/** Slow sparkles over somebody's head, clear of their face and of whoever stands next to them. */
+const twinkle = (cx: number, cy: number, r: number, j: number, s: number, seed: number): Mark[] => (j < 0 ? [] : [0, 1, 2].flatMap((i): Mark[] => {
+  const q = (s * 0.5 + i / 3 + hash(seed, i)) % 1;
+  const [x, y] = [cx + r * ((i - 1) * 0.95 + 0.3 * (hash(seed, i, 1) - 0.5)), cy - r * (2.15 + 0.35 * hash(seed, i, 2) - (i === 1 ? 0 : 0.3))];
+  return [0, Math.PI / 2].map((a) => ({ x, y, len: r * 0.42 * Math.sin(Math.PI * q), wid: r * 0.085, a, c: "accent3" as Role, round: false, alpha: 1 }));
+}));
+
 /** Every mark round one person at `s` seconds into the shot. */
 export function marksFor(p: Part, x: number, y: number, s: number, a: Actor = actAt(p, s), face: { y: number; r: number } = { y: 505, r: 70 }): Mark[] {
   const k = p.h / 560;
@@ -71,6 +82,8 @@ export function marksFor(p: Part, x: number, y: number, s: number, a: Actor = ac
   const up = -(face.y + HIP_Y); // hips to the middle of the head
   const [cx, cy] = [x + a.dx - side * k * Math.sin(a.g.lean) * up, y + a.dy + k * a.sy * (HIP_Y + a.g.crouch + Math.cos(a.g.lean) * up)];
   const hit = s - p.delay - ARRIVED[p.entrance];
+  const quiet = QUIETER[p.face] ?? p.face;
+  if (p.calm) return GLAD.has(quiet) ? (p.wordsAbove ? [] : twinkle(cx, cy, face.r * k, hit, s, p.seed)) : mood(quiet, cx, cy, face.r * k, hit, s * 0.6, p.seed, side);
   const landed = p.entrance === "hop" || p.entrance === "slide" || p.entrance === "pop" || p.entrance === "spin" ? dust(x + a.dx, y, p.h, hit, p.seed) : [];
   const hops = p.beats.filter((b) => b.do === "hop").flatMap((b) => dust(x + a.dx, y, p.h, s - b.at - 0.34, p.seed + 9));
   return [...landed, ...hops, ...mood(p.face, cx, cy, face.r * k, hit, s, p.seed, side)];

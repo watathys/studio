@@ -37,18 +37,19 @@ export function speak(text: string, start: number, dur: number, part?: CaptionWo
   });
 }
 
-export function makeShotList(o: { hooks: Record<HookLetter, ShotSpec[]>; hookLines: Record<HookLetter, string>; body: ShotSpec[]; bodyLine: string; music?: string }): ShotList {
+export function makeShotList(o: { hooks: Record<HookLetter, ShotSpec[]>; hookLines: Record<HookLetter, string>; body: ShotSpec[]; bodyLine: string; music?: string; /** every shot this much longer */ stretch?: number }): ShotList {
   const shots: Shot[] = [];
+  const stretch = o.stretch ?? 1;
   const lay = (part: Shot["part"], prefix: string, specs: ShotSpec[]) => {
     let t = 0;
     specs.forEach((s, i) => {
       shots.push({
-        id: `${prefix}${i + 1}`, part, start: Math.round(t * 1000) / 1000, end: Math.round((t + s.dur) * 1000) / 1000,
+        id: `${prefix}${i + 1}`, part, start: Math.round(t * 1000) / 1000, end: Math.round((t + s.dur * stretch) * 1000) / 1000,
         set: s.set, light: s.light, cast: s.cast ?? [], ...(s.crowd ? { crowd: s.crowd } : {}), ...(s.props ? { props: s.props } : {}),
         camera: { move: s.move, framing: s.framing, intensity: s.intensity ?? 0.5 },
         ...(s.text ? { text: s.text } : {}), ...(s.transition ? { transition: s.transition } : {}),
       });
-      t += s.dur;
+      t += s.dur * stretch;
     });
     return t;
   };
@@ -59,7 +60,7 @@ export function makeShotList(o: { hooks: Record<HookLetter, ShotSpec[]>; hookLin
   }
   const bodyLen = lay("body", "b", o.body);
   captions.push(...speak(o.bodyLine, 0, bodyLen - 0.3));
-  const hookFrames = Math.round(3 * FPS);
+  const hookFrames = Math.round(3 * stretch * FPS);
   return {
     fps: FPS, width: WIDTH, height: HEIGHT,
     hookLength: { A: hookFrames, B: hookFrames, C: hookFrames, D: hookFrames, E: hookFrames },

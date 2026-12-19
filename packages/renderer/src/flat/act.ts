@@ -1,6 +1,6 @@
 // The acting: what a person's body does at every moment of a shot. They arrive (walk in, drop in, skid, spring up, spin
 // on), hit the pose with a bounce, keep playing it, and do something new on every beat. Pure data for every flat style.
-import { clamp, easeOut, hash, land, lerp, pulse, springIn, TAU, type Pt } from "./geom";
+import { clamp, easeInOut, easeOut, hash, land, lerp, pulse, springIn, TAU, type Pt } from "./geom";
 import { faceOf, poseOf, REST, type ArmPose, type BodyPose, type FaceSpec } from "./rig";
 
 export type Entrance = "there" | "walk" | "slide" | "hop" | "pop" | "spin";
@@ -23,6 +23,10 @@ export interface Gesture {
 export interface Actor { dx: number; dy: number; sx: number; sy: number; turn: number; facing: -1 | 0 | 1; look: -1 | 0 | 1; g: Gesture }
 
 export interface Part {
+  /** a peaceful film: they stroll in, settle into a pose and breathe */
+  calm?: boolean;
+  /** there are words over their head: no sparkles there */
+  wordsAbove?: boolean;
   pose: string; /** the pose they change to on the last beat */ then: string; face: string; holds?: string | undefined; facing: -1 | 0 | 1;
   entrance: Entrance;
   /** which way they come from: -1 = from the left */
@@ -41,6 +45,12 @@ const GUSTO = 1.45; // how big people play it: this is watched on a phone, for t
 const LOW = new Set(["sad", "worried", "deadpan", "thinking", "skeptical", "sheepish"]);
 export const isLow = (face: string): boolean => LOW.has(face);
 const ARRIVE: Readonly<Record<Entrance, number>> = { there: 0, walk: 0.5, slide: 0.36, hop: 0.2, pop: 0.16, spin: 0.34 };
+
+const STROLL = 1.1; // seconds a peaceful walk on takes
+const SETTLE = 0.8; // ... and a change of pose
+const CALM_GUSTO = 0.8;
+const CALM_TIME = 0.45; // how fast a peaceful person moves about, against the others
+const settle = (s: number): number => easeInOut(s / SETTLE);
 
 const NEXT: Readonly<Record<string, string>> = { rest: "hips", open: "present", point: "hips", raise: "fists", shrug: "open", chin: "shrug", chest: "present", hips: "cross", wave: "open", present: "chest", fists: "raise", cross: "hips" };
 const NEXT_LOW: Readonly<Record<string, string>> = { rest: "chin", open: "shrug", point: "chin", raise: "shrug", shrug: "chin", hips: "chin", wave: "rest", present: "chest", fists: "shrug", cross: "chin" };
@@ -86,6 +96,11 @@ export const strideLength = (h: number): number => h * 0.42;
 
 function arrival(p: Part, s: number): { dx: number; dy: number; sx: number; sy: number; turn: number; walking: number; lean: number } {
   const none = { dx: 0, dy: 0, sx: 1, sy: 1, turn: 0, walking: 0, lean: 0 };
+  if (p.calm) {
+    if (p.entrance !== "walk") return none;
+    const left = 1 - easeOut(s / STROLL);
+    return { ...none, dx: p.from * p.h * 0.42 * left, walking: left > 0.004 ? 1 : 0, lean: 0.04 * left };
+  }
   const T = ARRIVE[p.entrance];
   const after = s - T;
   // a landing squashes, then stretches back
@@ -141,18 +156,19 @@ const sum = <K extends string>(rows: readonly Record<K, number>[], k: K): number
 /** The person at `s` seconds into the shot. */
 export function actAt(p: Part, s: number): Actor {
   const own = Math.max(0, s - p.delay);
-  const T = ARRIVE[p.entrance];
+  const calm = !!p.calm;
+  const T = calm ? (p.entrance === "walk" ? STROLL : 0) : ARRIVE[p.entrance];
   const came = arrival(p, own);
-  const hit = own - T * (p.entrance === "walk" ? 0.85 : 0.6); // the arms start while the body is still arriving
-  const k = p.entrance === "there" ? 1 + 0.16 * land(own, 0.3) : hit < 0 ? 0 : hit < 0.07 ? -0.14 * (hit / 0.07) : springIn(hit - 0.07);
-  const played = Math.max(0, hit - 0.2);
+  const hit = own - T * (calm ? 0.5 : p.entrance === "walk" ? 0.85 : 0.6); // the arms start while the body is still arriving
+  const k = calm ? (p.entrance === "there" ? 1 : settle(hit)) : p.entrance === "there" ? 1 + 0.16 * land(own, 0.3) : hit < 0 ? 0 : hit < 0.07 ? -0.14 * (hit / 0.07) : springIn(hit - 0.07);
+  const played = calm ? (p.entrance === "there" ? own : Math.max(0, hit - 0.2)) * CALM_TIME : Math.max(0, hit - 0.2);
   // the change of pose: a small wind-up, then a bounce into the new one
   const last = p.beats[p.beats.length - 1];
   const j = last ? s - last.at - 0.05 : -1;
-  const turned = j < 0 ? 0 : j < 0.07 ? -0.12 * (j / 0.07) : springIn(j - 0.07);
-  const play = (PLAY[turned > 0.5 ? p.then : p.pose] ?? PLAY.rest!)(turned > 0.5 ? j : played + (p.seed % 7) * 0.13);
-  const ease = (p.entrance === "there" ? 1 : clamp(played / 0.2)) * GUSTO;
-  const extra = p.beats.map((b) => accent(b.do, s - b.at, p.h));
+  const turned = j < 0 ? 0 : calm ? settle(j) : j < 0.07 ? -0.12 * (j / 0.07) : springIn(j - 0.07);
+  const play = (PLAY[turned > 0.5 ? p.then : p.pose] ?? PLAY.rest!)(turned > 0.5 ? (calm ? played : j) : played + (p.seed % 7) * 0.13);
+  const ease = (p.entrance === "there" ? 1 : clamp(played / 0.2)) * (calm ? CALM_GUSTO * (1 - 0.9 * Math.sin(Math.PI * clamp(turned))) : GUSTO);
+  const extra = p.beats.map((b) => accent(b.do, calm ? Math.max(0, s - b.at) * 0.5 : s - b.at, p.h));
   const gain = sum(extra, "gain");
   const [one, two] = [poseOf(p.pose, !!p.holds), poseOf(p.then, !!p.holds)];
   const pose: BodyPose = turned === 0 ? one : { main: toward(one.main, two.main, turned), off: toward(one.off, two.off, turned), lift: lerp(one.lift, two.lift, turned) };
@@ -165,7 +181,7 @@ export function actAt(p: Part, s: number): Actor {
   const tap: Pt = [0, -16 * (play.tap ?? 0) * ease];
   const rise = (play.rise ?? 0) * ease * (p.h / 560);
   const travelling: -1 | 1 = p.from === 1 ? -1 : 1;
-  const faced = k > 0.45 || p.entrance === "hop";
+  const faced = calm || k > 0.45 || p.entrance === "hop";
   const blinkAt = (s * 1.0 + hash(p.seed) * 2.6) % 2.6;
   const beat = p.beats.find((b) => s >= b.at && s < b.at + 0.5);
   const base = faceOf(p.face);
@@ -177,12 +193,12 @@ export function actAt(p: Part, s: number): Actor {
     g: {
       main: nudge(at(pose.main, still, play.main), swing, -Math.abs(swing) * 0.2), off: nudge(at(pose.off, p.entrance === "hop" ? FLY : REST, play.off), -swing, -Math.abs(swing) * 0.2),
       lift: (pose.lift + (play.lift ?? 0) * ease) * clamp(k, 0, 1.3),
-      lean: came.lean + (play.lean ?? 0) * ease + sum(extra, "lean"),
+      lean: came.lean + (play.lean ?? 0) * ease + sum(extra, "lean") * (calm ? 0.4 : 1),
       crouch: Math.max(0, (play.crouch ?? 0) * ease + sum(extra, "crouch") + (came.walking ? 6 + 6 * Math.cos(cycle * TAU * 2) : 0)),
-      head: { a: (play.head ?? 0) * ease + sum(extra, "head") + (faced ? 0.1 * land(hit - 0.1, 0.4) : 0), dx: 0, dy: (play.nod ?? 0) * ease },
+      head: { a: (play.head ?? 0) * ease + sum(extra, "head") + (faced && !calm ? 0.1 * land(hit - 0.1, 0.4) : 0), dx: 0, dy: (play.nod ?? 0) * ease },
       feet: came.walking ? stride(cycle) : falling ? TUCK : step ?? [tap, STILL],
       face: faced ? { ...base, brow: [base.brow[0] + lift, base.brow[1] + lift] } : faceOf("neutral"),
-      blink: blinkAt > 2.48 || (hit > 0 && hit < 0.07 && p.entrance !== "there"),
+      blink: blinkAt > 2.48 || (!calm && hit > 0 && hit < 0.07 && p.entrance !== "there"),
     },
   };
 }

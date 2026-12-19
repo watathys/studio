@@ -38,7 +38,7 @@ export function compose(ctx: CanvasRenderingContext2D, t: TransFrame, pic: (whic
       ctx.globalAlpha = 1 / (k + 1);
       const q = k / (ghosts - 1) - 0.5;
       draw(mx * q, my * q, (l.swirl ?? 0) * q);
-    } else draw(0, 0, 0);
+    } else { ctx.globalAlpha = l.alpha ?? 1; draw(0, 0, 0); }
     ctx.restore();
   });
 }

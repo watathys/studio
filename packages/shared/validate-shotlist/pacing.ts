@@ -1,15 +1,11 @@
 import { hookLettersOf, hookPart, type Part } from "../schemas/shotlist/parts";
+import { aimSeconds, PACE_RULES, paceOf } from "../pace";
 import type { ShotList } from "../schemas/shotlist/shotlist";
 import { EPS, fmt } from "./helpers";
 import type { PartShots, ShotListError } from "./types";
 
-/** Body pace: "about 1.2-1.6 s per shot" (25-30 shots in a 40 s body). The check allows a little slack either side. */
-export const BODY_AVG_MIN_S = 1.1;
-export const BODY_AVG_MAX_S = 1.8;
 export const BODY_MIN_SHOT_S = 0.5;
-/** A hook is 3-4 quick cuts in one world (at most two sets). */
-export const HOOK_MIN_SHOTS = 3;
-export const HOOK_MAX_SHOTS = 4;
+/** A hook stays in one world. How many cuts it has, and the pace of the body, depend on the style: see pace.ts. */
 export const HOOK_MAX_SETS = 2;
 /** A cut lands 0-3 frames before the word it belongs to (reactions land on their word). */
 export const CUT_LEAD_FRAMES = 3;
@@ -21,18 +17,20 @@ const wordsOf = (list: ShotList, part: Part) =>
 
 export function checkPacing(list: ShotList, parts: PartShots): ShotListError[] {
   const errors: ShotListError[] = [];
+  const pace = paceOf(list.style);
+  const { aim: aimed, avg: allowed, hookShots } = PACE_RULES[pace];
 
   // Body pace.
   const body = parts.get("body") ?? [];
   if (body.length > 0) {
     const length = Math.max(...body.map((s) => s.end));
     const avg = length / body.length;
-    if (avg < BODY_AVG_MIN_S - EPS || avg > BODY_AVG_MAX_S + EPS) {
-      const aim = Math.round(length / 1.4);
+    if (avg < allowed[0] - EPS || avg > allowed[1] + EPS) {
+      const aim = Math.max(1, Math.round(length / aimSeconds(pace)));
       errors.push({
         rule: "body-pace",
         shots: [],
-        message: `The body averages ${avg.toFixed(2)} s per shot (${body.length} shots in ${fmt(length)}); aim for 1.2-1.6 s, so about ${aim} shots.`,
+        message: `The body averages ${avg.toFixed(2)} s per shot (${body.length} shots in ${fmt(length)}); aim for ${aimed[0]}-${aimed[1]} s, so about ${aim} shots.`,
       });
     }
     for (const s of body) {
@@ -46,16 +44,16 @@ export function checkPacing(list: ShotList, parts: PartShots): ShotListError[] {
     }
   }
 
-  // Hooks: 3-4 quick cuts in one world.
+  // Hooks: a few cuts in one world.
   for (const letter of hookLettersOf(list)) {
     const part = hookPart(letter);
     const shots = parts.get(part);
     if (!shots) continue; // the missing hook is reported by the hook-length rule
-    if (shots.length < HOOK_MIN_SHOTS || shots.length > HOOK_MAX_SHOTS) {
+    if (shots.length < hookShots[0] || shots.length > hookShots[1]) {
       errors.push({
         rule: "hook-shot-count",
         shots: shots.map((s) => s.id),
-        message: `${part} has ${shots.length} shots; a hook is ${HOOK_MIN_SHOTS}-${HOOK_MAX_SHOTS} quick cuts.`,
+        message: `${part} has ${shots.length} shots; a hook is ${hookShots[0]}-${hookShots[1]} ${pace === "calm" ? "unhurried shots" : "quick cuts"}.`,
       });
     }
     const sets = [...new Set(shots.map((s) => s.set))];

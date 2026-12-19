@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { hookLettersOf, hookPart, type StyleCatalog } from "@lore/shared";
+import { aimSeconds, hookLettersOf, hookPart, PACE_RULES, paceOf, type StyleCatalog } from "@lore/shared";
 import { cachedBlock } from "../clients/anthropic";
 import { PLANNER_RULES } from "./rules";
 import { partEnd } from "./normalize";
@@ -18,7 +18,7 @@ export function catalogText(catalog: StyleCatalog): string {
 export function systemBlocks(project: Pick<PlanProject, "pack" | "styleSlug">): Anthropic.TextBlockParam[] {
   const guide = project.pack.guideMd.trim().slice(0, MAX_GUIDE_CHARS);
   return [
-    cachedBlock(PLANNER_RULES),
+    cachedBlock(PLANNER_RULES[paceOf(project.styleSlug)]),
     cachedBlock(`# Catalog for style "${project.styleSlug}"\nUse only these ids.\n\n${catalogText(project.pack.catalog)}`),
     ...(guide ? [cachedBlock(`# Style guide for "${project.styleSlug}"\n\n${guide}`)] : []),
   ];
@@ -45,7 +45,9 @@ export function timingText(words: TimedWord[]): string {
 /** The user message: the job, the lines, every word's start time and what each part must add up to. */
 export function planPrompt(project: PlanProject): string {
   const bodyEnd = partEnd(project, "body");
-  const aim = Math.round(bodyEnd / 1.4);
+  const pace = paceOf(project.styleSlug);
+  const aim = Math.max(1, Math.round(bodyEnd / aimSeconds(pace)));
+  const [fewest, most] = PACE_RULES[pace].hookShots;
   const letters = hookLettersOf(project);
   const hooks = letters.map((letter) => {
     const hook = project.hooks.find((h) => h.letter === letter);
@@ -71,7 +73,7 @@ export function planPrompt(project: PlanProject): string {
     "Each word with its start time in seconds:",
     timingText(project.words.body),
     "",
-    "## Hooks (each plays before the body; plan each as 3-4 quick cuts in one world)",
+    `## Hooks (each plays before the body; plan each as ${fewest}-${most} ${pace === "calm" ? "unhurried shots" : "quick cuts"} in one world)`,
     hooks.join("\n\n"),
     "",
     `Plan the shots for ${letters.length === 1 ? "hook_A" : `hook_A to hook_${letters.at(-1)}`} and the body now.`,

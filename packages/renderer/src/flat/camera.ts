@@ -1,6 +1,7 @@
 // The flat styles' camera: a window over a painted plate, {centre, zoom, roll}, in plate pixels. Every shot's camera
 // ARRIVES (fast, landing with a little overshoot), keeps travelling, and may jump to a second view on a beat. Nine moves,
 // each with its own shape. Thys's rule holds: nothing creeps in. A closer view is a cut on a beat or a fast move.
+import { calmMove, CLOSER, GLIDE_OVER } from "./calm";
 import { clamp, easeInOut, easeOut, hash, land, lerp, seg, snap } from "./geom";
 
 export interface FlatCam { x: number; y: number; zoom: number; roll: number; /** how much wider apart the layers slide, 1 = normal */ par?: number }
@@ -12,9 +13,11 @@ export const FRAME = { w: 1080, h: 1920 } as const;
 export const LAYERS = { back: 0.72, mid: 0.9 } as const;
 
 export interface View { x: number; y: number; zoom: number }
-/** A second view inside the same shot: from `at` seconds, reached by a cut or by whipping over to it. */
-export interface Reframe { at: number; view: View; how: "cut" | "whip"; roll: number }
+/** A second view inside the same shot: from `at` seconds, reached by a cut, by whipping over or by gliding over. */
+export interface Reframe { at: number; view: View; how: "cut" | "whip" | "glide"; roll: number }
 export interface FlatRig {
+  /** a peaceful film: see calm.ts */
+  calm?: boolean;
   view: View;
   move: string;
   k: number;
@@ -85,6 +88,11 @@ export function flatCamAt(r: FlatRig, t: number): FlatCam {
   const [jx, jy] = r.jolts.reduce<[number, number]>((n, at) => { const j = jolt(t - at, r.seed); return [n[0] + j[0], n[1] + j[1]]; }, [0, 0]);
   const i = r.reframes.reduce((n, q, at) => (t >= q.at ? at : n), -1);
   const base = (): FlatCam => {
+    if (r.calm) {
+      const m = calmMove(r, s);
+      const v = m.view ?? r.view;
+      return { x: v.x + m.dx / (v.zoom * m.zoom), y: v.y + m.dy / (v.zoom * m.zoom), zoom: v.zoom * m.zoom, roll: 0, par: m.par };
+    }
     const m = moveAt(r, s);
     const v = m.view ?? r.view;
     const zoom = v.zoom * m.zoom;
@@ -94,16 +102,21 @@ export function flatCamAt(r: FlatRig, t: number): FlatCam {
     const q = r.reframes[n]!;
     const j = t - q.at;
     const way = (n % 2 ? r.side : -r.side) as 1 | -1;
+    if (r.calm) return { x: q.view.x + (way * 34 * (0.5 - j)) / q.view.zoom, y: q.view.y, zoom: q.view.zoom, roll: 0, par: 1.2 };
     const kick = q.how === "cut" ? land(j, 0.3) : 0;
     return { x: q.view.x + (way * (130 * kick + 110 * (0.3 - j))) / q.view.zoom, y: q.view.y + (30 * kick) / q.view.zoom, zoom: q.view.zoom, roll: q.roll * (1 + 0.6 * kick), par: 1.3 };
   };
   let cam = i < 0 ? base() : second(i);
   const q = r.reframes[i];
   if (q?.how === "whip" && t - q.at < WHIP_OVER) cam = blend(i > 0 ? second(i - 1) : base(), cam, snap((t - q.at) / WHIP_OVER));
+  if (q?.how === "glide" && t - q.at < GLIDE_OVER) cam = blend(i > 0 ? second(i - 1) : base(), cam, easeInOut((t - q.at) / GLIDE_OVER));
+  if (r.calm) return inside({ ...cam, x: cam.x + (hx * 0.4) / cam.zoom, y: cam.y + (hy * 0.4) / cam.zoom });
   return inside({ ...cam, x: cam.x + (hx + jx) / cam.zoom, y: cam.y + (hy + jy) / cam.zoom, roll: cam.roll + hr });
 }
 /** how long whipping over to a second view takes, seconds */
 export const WHIP_OVER = 0.26;
+/** When, after its moment, a second view has taken over from the one before. */
+export const takenOver = (r: Reframe): number => r.at + (r.how === "whip" ? WHIP_OVER / 2 : r.how === "glide" ? GLIDE_OVER / 2 : 0);
 
 const blend = (p: FlatCam, c: FlatCam, k: number): FlatCam => ({ x: lerp(p.x, c.x, k), y: lerp(p.y, c.y, k), zoom: p.zoom * Math.pow(c.zoom / p.zoom, k), roll: lerp(p.roll, c.roll, k), par: lerp(p.par ?? 1, c.par ?? 1, k) });
 
@@ -112,6 +125,10 @@ export const glide = (prev: (t: number) => FlatCam, next: (t: number) => FlatCam
   const c = next(t);
   return t >= at + time ? c : blend(prev(t), c, snap((t - at) / time));
 };
+
+/** A `match` in a peaceful film: the window slides over slowly, or, if the next view is closer, just cuts to it. */
+export const calmGlide = (prev: (t: number) => FlatCam, next: (t: number) => FlatCam, at: number) =>
+  next(at).zoom > prev(at).zoom * CLOSER ? next : (t: number): FlatCam => (t >= at + GLIDE_OVER ? next(t) : blend(prev(t), next(t), easeInOut((t - at) / GLIDE_OVER)));
 
 /** One layer's window. `depth`: 1 = the people; less = farther away (it slides and scales less). */
 export function layerCam(c: FlatCam, depth: number): FlatCam {
