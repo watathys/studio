@@ -13,10 +13,7 @@ import type { HookLetter } from "@lore/shared";
 import { SAMPLES } from "../src/samples";
 import { buildTimeline } from "../src/timeline";
 import { hitmapAt } from "../src/hitmap";
-import { buildPlan, scenePlanOf } from "../src/lantern-pro/plan";
-
-// the pack's planner without its WebGL scene
-const planner = { slug: "lantern-pro", plan: (l: never, h: HookLetter) => scenePlanOf(buildPlan(l, h), (() => null) as never) };
+import { plannerFor } from "../src/planners";
 const boxes = process.argv.includes("--boxes");
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
@@ -41,7 +38,7 @@ const main = async () => {
     const targets = frames
       ? frames.map((f) => ({ name: `f${String(f).padStart(4, "0")}`, frame: f }))
       : tl.shots.filter((p) => !only || only.includes(p.shot.id)).map((p) => ({
-          name: p.shot.id,
+          name: `${String(p.index + 1).padStart(2, "0")}-${p.shot.id}`,
           frame: Math.min(p.b - 1, at === "start" ? p.a + 2 : at === "end" ? p.b - 2 : Math.floor((p.a + p.b) / 2)),
         }));
     const files: string[] = [];
@@ -49,7 +46,7 @@ const main = async () => {
       const output = path.join(dir, `${t.name}.png`);
       await renderStill({ composition: comp, serveUrl, frame: t.frame, output, puppeteerInstance: browser, inputProps: props, overwrite: true });
       if (boxes) {
-        const hm = hitmapAt(planner as never, s.shotList, hook, t.frame);
+        const hm = hitmapAt(plannerFor(s.shotList), s.shotList, hook, t.frame);
         const draw = hm.objects.map((o) => `drawbox=x=${Math.round(o.box.x)}:y=${Math.round(o.box.y)}:w=${Math.max(2, Math.round(o.box.w))}:h=${Math.max(2, Math.round(o.box.h))}:color=${o.kind === "character" ? "lime" : "red"}@0.9:t=6`).join(",");
         if (draw) {
           const tmp = output.replace(".png", "-boxes.png");

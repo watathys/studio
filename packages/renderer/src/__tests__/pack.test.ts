@@ -11,6 +11,9 @@ import { MOVE_BUILDERS } from "../lantern-pro/camera";
 import { SAMPLES } from "../samples";
 import { HOOKS } from "../samples/build";
 import { buildTimeline } from "../timeline";
+import { FIRST_PARTY_STYLE_DATA } from "../style-data";
+
+const CATALOG_OF: Record<string, typeof CATALOG> = Object.fromEntries(FIRST_PARTY_STYLE_DATA.map((s) => [s.slug, s.catalog]));
 
 describe("lantern-pro catalog", () => {
   it("passes the shared catalog schema (stable ids, one-line descriptions)", () => {
@@ -44,7 +47,7 @@ describe("lantern-pro catalog", () => {
     "flat-light", "empty-frame", "cast-size", "camera-intensity", "close-run", "transition-mismatch",
   ]);
   it.each(SAMPLES.map((s) => [s.id, s.shotList] as const))("sample %s passes the structural validateShotList rules against the pack", (_id, list) => {
-    const errors = validateShotList(list, { catalog: CATALOG }).filter((e) => !PLANNER_QUALITY_RULES.has(e.rule));
+    const errors = validateShotList(list, { catalog: CATALOG_OF[list.style ?? "lantern-pro"]! }).filter((e) => !PLANNER_QUALITY_RULES.has(e.rule));
     expect(errors.map((e) => e.message)).toEqual([]);
   });
 });

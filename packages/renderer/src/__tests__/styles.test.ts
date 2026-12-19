@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Lantern Pro draws into a canvas made when its module loads, which needs a browser. Ink Mill loads for real.
+// Lantern Pro draws into a canvas made when its module loads, which needs a browser.
 vi.mock("../lantern-pro", () => ({ lanternPro: { slug: "lantern-pro", Composition: () => null } }));
 
 import { DEFAULT_STYLE, FIRST_PARTY_STYLES, styleFor, UnknownStyleError } from "../styles";
@@ -12,7 +12,6 @@ describe("styleFor", () => {
   });
 
   it("finds each first-party style by the slug the planner recorded", () => {
-    expect(styleFor("ink-mill").slug).toBe("ink-mill");
     expect(styleFor("lantern-pro").slug).toBe("lantern-pro");
     for (const slug of FIRST_PARTY_STYLES) expect(typeof styleFor(slug).Composition).toBe("function");
   });

@@ -70,6 +70,8 @@ const heardBrief = { ...brief, jobs: [{ ...brief.jobs[0]!, evidence: "research" 
 const tenWords = (i: number) => `Line ${i} has exactly ten plain spoken words in it.`;
 const lines = (extra: Record<string, unknown> = {}, text = tenWords) =>
   Array.from({ length: 15 }, (_, i) => ({ line: text(i), ...extra }));
+/** A story or tips script that ends on the product, as those kinds must. */
+const endsOnBrand = (i: number) => (i === 14 ? "People now reach for Kazzi Soda when friends come over." : tenWords(i));
 
 const docs: SourceDoc[] = [
   { kind: "page", url: SITE, title: "Home", chars: 40, text: "Dirty soda recipe cards. Sold on Etsy." },
@@ -245,8 +247,8 @@ describe("generateScript for a brand", () => {
   });
 
   it("refuses a line with a word the brand avoids", async () => {
-    const dirty = (i: number) => (i === 4 ? "This healthy soda has exactly ten plain spoken words." : tenWords(i));
-    const { client, calls } = fakeClient([{ input: { lines: lines({}, dirty) } }, { input: { lines: lines() } }]);
+    const dirty = (i: number) => (i === 4 ? "This healthy soda has exactly ten plain spoken words." : endsOnBrand(i));
+    const { client, calls } = fakeClient([{ input: { lines: lines({}, dirty) } }, { input: { lines: lines({}, endsOnBrand) } }]);
     await generateScript(
       { idea: "x", format: "howto", lengthS: 45, styleSlug: "s" },
       { client, brand: { brief, kind: "howto" } },
@@ -257,7 +259,7 @@ describe("generateScript for a brand", () => {
   it("still researches a history story, and puts the founder's note in the prompt for build-in-public", async () => {
     const url = "https://example.com/history";
     const { client, calls } = fakeClient([
-      { content: [searchResult(url), submitBlock("submit_script", { lines: lines({ source_url: url }) })] },
+      { content: [searchResult(url), submitBlock("submit_script", { lines: lines({ source_url: url }, endsOnBrand) })] },
     ]);
     await generateScript(
       { idea: "Where soda syrup came from", format: "story", lengthS: 45, styleSlug: "s" },
@@ -273,6 +275,29 @@ describe("generateScript for a brand", () => {
     expect(second.calls[0]!.tools).toHaveLength(1);
     expect(JSON.stringify(second.calls[0]!.messages)).toContain("<founder_note>");
     expect(JSON.stringify(second.calls[0]!.messages)).toContain("reprinted 500 decks");
+  });
+
+  it("sends back a tips video that never gets to the product", async () => {
+    const { client, calls } = fakeClient([{ input: { lines: lines() } }, { input: { lines: lines({}, endsOnBrand) } }]);
+    await generateScript({ idea: "Ways to host without alcohol", format: "howto", lengthS: 45, styleSlug: "s" }, { client, brand: { brief, kind: "howto" } });
+    const prompt = String(calls[0]!.messages[0]!.content);
+    expect(prompt).toMatch(/three to five specific, useful ways/);
+    expect(prompt).toContain('End on the brand: name "Kazzi Soda"');
+    expect(JSON.stringify(calls[1]!.messages)).toMatch(/must end on Kazzi Soda/);
+  });
+
+  it("lets a story's last lines cite the brief's own link when they bring the product in", async () => {
+    const url = "https://example.com/history";
+    const sourced = lines({ source_url: url }, endsOnBrand).map((l, i) => (i === 14 ? { ...l, source_url: SITE } : l));
+    const { client } = fakeClient([{ content: [searchResult(url), submitBlock("submit_script", { lines: sourced })] }]);
+    const out = await generateScript({ idea: "Where soda syrup came from", format: "story", lengthS: 45, styleSlug: "s" }, { client, brand: { brief, kind: "history_story" } });
+    expect(out.lines.at(-1)!.source_url).toBe(SITE);
+  });
+
+  it("does not ask a how-to-use video to plug what it is already about", async () => {
+    const { client, calls } = fakeClient([{ input: { lines: lines({ source_url: SITE }) } }]);
+    await generateScript({ idea: "Mixing a card", format: "explainer", lengthS: 45, styleSlug: "s" }, { client, brand: { brief, kind: "explainer" } });
+    expect(String(calls[0]!.messages[0]!.content)).not.toMatch(/End on the brand/);
   });
 
   it("does not change how scripts are written without a brand", async () => {

@@ -74,7 +74,7 @@ export default async function CalendarPage({ params }: { params: Promise<{ id: s
     <>
       <PageHeader
         title="Calendar"
-        description={`${brand.posts_per_week} videos a week, mixing stories, how-tos, explainers and build-in-public clips. Times are in ${brand.timezone}.`}
+        description={`${brand.posts_per_week} videos a week, mixing stories and tips that end on your product, how-to-use videos and build-in-public clips. Times are in ${brand.timezone}.`}
         actions={
           <>
             <RunButton
@@ -85,7 +85,7 @@ export default async function CalendarPage({ params }: { params: Promise<{ id: s
               {items.length ? "Plan again" : "Plan the next 30 days"}
             </RunButton>
             {items.length ? (
-              <RunButton action={makeThisWeek.bind(null, brand.id)} disabled={dueThisWeek === 0 || !brand.style_version_id}>
+              <RunButton action={makeThisWeek.bind(null, brand.id)} then={`${base}/queue`} disabled={dueThisWeek === 0 || !brand.style_version_id}>
                 {dueThisWeek ? `Make this week’s ${dueThisWeek}` : "This week is made"}
               </RunButton>
             ) : null}

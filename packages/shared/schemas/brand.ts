@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HookLetterSchema, Id, JsonValue, Timestamp } from "./db/common";
 import { ProjectFormatSchema, ScriptBodySchema } from "./db/project";
+import { VoicePickSchema } from "./voice";
 
 // ---------------------------------------------------------------- constants --
 
@@ -238,16 +239,23 @@ export type GithubInstallation = z.infer<typeof GithubInstallationSchema>;
 
 // ----------------------------------------------------------------- calendar --
 
-/** The four kinds of video the calendar mixes. */
+/**
+ * The four kinds of video the calendar mixes. Two are for strangers who do not know the product yet: a story and a
+ * set of tips about a moment in their life, each ending on the product. One shows how to use it, and one is the
+ * founder's own week. (The stored names are older than these meanings: `howto` is the tips video.)
+ */
 export const ContentKindSchema = z.enum(["history_story", "howto", "explainer", "build_in_public"]);
 export type ContentKind = z.infer<typeof ContentKindSchema>;
 
 export const CONTENT_KIND_LABELS: Record<ContentKind, string> = {
-  history_story: "Story: the problem's history",
-  howto: "How-to",
-  explainer: "Product explainer",
+  history_story: "Story, ending on the product",
+  howto: "Tips, ending on the product",
+  explainer: "How to use the product",
   build_in_public: "Founder build-in-public",
 };
+
+/** Kinds that are about the viewer's life first and bring the product in at the end. */
+export const PLUGGED_KINDS: ReadonlySet<ContentKind> = new Set(["history_story", "howto"]);
 
 /** Each kind is one of the project formats the pipeline already knows. */
 export const FORMAT_OF_KIND: Record<ContentKind, z.infer<typeof ProjectFormatSchema>> = {
@@ -344,6 +352,10 @@ export const QueueEditsSchema = z.object({
   lines: ScriptBodySchema.min(1).max(80).optional(),
   hook: z.object({ letter: HookLetterSchema, spoken: z.string().max(400), on_screen: z.string().max(200) }).optional(),
   caption: z.string().max(2200).optional(),
+  /** A style from the gallery for this one video, instead of the brand's. */
+  style_id: Id.optional(),
+  /** A voice from the library for this one video, instead of the recommended one. */
+  voice: VoicePickSchema.optional(),
 });
 export type QueueEdits = z.infer<typeof QueueEditsSchema>;
 

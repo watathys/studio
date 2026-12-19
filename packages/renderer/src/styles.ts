@@ -2,8 +2,17 @@
 // sets, characters and props exist only in that style; the production composition draws it with that style's code.
 import type { ComponentType } from "react";
 import type { HookLetter, ShotList } from "@lore/shared";
-import inkMill from "lore-style-ink-mill";
 import { lanternPro } from "./lantern-pro";
+import { existential } from "./existential";
+import { impasto } from "./impasto";
+import { midCentury } from "./midcentury";
+import { retroAnime } from "./anime";
+import { paperPopUp } from "./paper";
+import { rubberHose } from "./rubberhose";
+import { stickFigure } from "./stick";
+import { watercolor } from "./watercolor";
+import { woodblock } from "./woodblock";
+import { styleShort } from "./style-short";
 
 /** What every style gives the renderer: its slug and the Remotion component that draws a shot list in it. */
 export type DrawableStyle = {
@@ -15,7 +24,7 @@ export type DrawableStyle = {
 export const DEFAULT_STYLE = "lantern-pro";
 
 const STYLES: ReadonlyMap<string, DrawableStyle> = new Map(
-  ([lanternPro, inkMill] as DrawableStyle[]).map((s) => [s.slug, { slug: s.slug, Composition: s.Composition }]),
+  ([lanternPro, styleShort, midCentury, impasto, existential, rubberHose, stickFigure, paperPopUp, watercolor, retroAnime, woodblock] as DrawableStyle[]).map((s) => [s.slug, { slug: s.slug, Composition: s.Composition }]),
 );
 
 export const FIRST_PARTY_STYLES: readonly string[] = [...STYLES.keys()];

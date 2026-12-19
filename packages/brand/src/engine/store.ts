@@ -137,6 +137,8 @@ export interface ApproveStore {
   updateHook(projectId: string, letter: HookLetter, patch: { spoken: string; on_screen: string }): Promise<void>;
   markHookApproved(projectId: string, letter: HookLetter): Promise<void>;
   setProjectVoice(projectId: string, voiceId: string): Promise<void>;
+  /** The style one video is made in, when the founder picked another than the brand's. Only before its script is approved. */
+  setProjectStyle(projectId: string, styleVersionId: string): Promise<void>;
   transition(itemId: string, from: ItemStatus | readonly ItemStatus[], patch: ItemPatch): Promise<boolean>;
 }
 

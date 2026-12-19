@@ -49,6 +49,10 @@ export function approveStore(db: Db): ApproveStore {
       must("set voice", await db.from("projects").update({ voice_id: voiceId, status: "voicing" }).eq("id", projectId).select("id"));
     },
 
+    async setProjectStyle(projectId, styleVersionId) {
+      must("set style", await db.from("projects").update({ style_version_id: styleVersionId }).eq("id", projectId).select("id"));
+    },
+
     transition: (itemId, from, patch) => transition(db, itemId, from, patch),
   };
 }

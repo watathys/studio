@@ -241,6 +241,9 @@ export class MemoryBrandStore implements JobStore, BriefStore, TickStore, WeekSt
     p.voiceId = voiceId;
     p.status = "voicing";
   }
+  async setProjectStyle(projectId: string, styleVersionId: string) {
+    this.projects.get(projectId)!.styleVersionId = styleVersionId;
+  }
   startVoice = async (projectId: string, scriptId: string, voiceId: string) => {
     this.voiceStarts.push({ projectId, scriptId, voiceId });
   };

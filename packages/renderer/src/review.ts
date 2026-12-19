@@ -1,16 +1,9 @@
 // What the review page needs from the renderer, without WebGL or Remotion: where a click landed, and the shot timeline.
 // Imported by the Next.js server (`/api/hit`), so keep this file free of React and anything that draws.
 import type { HookLetter, ReviewTimeline, ShotList } from "@lore/shared";
-import { FRAME_H, FRAME_W, hitmapAt, hitTest, type HitObject, type Planner } from "./hitmap";
-import { buildPlan, scenePlanOf } from "./lantern-pro/plan";
-import type { ScenePlan } from "./types";
+import { FRAME_H, FRAME_W, hitmapAt, hitTest, type HitObject } from "./hitmap";
+import { plannerFor } from "./planners";
 import { buildTimeline } from "./timeline";
-
-// The pack's planner without its WebGL scene.
-const planner: Planner = {
-  slug: "lantern-pro",
-  plan: (list, hook) => scenePlanOf(buildPlan(list, hook), (() => null) as unknown as ScenePlan["Scene"]),
-};
 
 /** A click this close (frame pixels, of 1080 wide) to a character or prop that it just missed still counts as that object. */
 export const HIT_SLOP_PX = 48;
@@ -29,7 +22,7 @@ const gap = (o: HitObject, x: number, y: number) =>
  * Uses the renderer's hit map, so it points at what the camera really sees, whip pans included.
  */
 export function locate(list: ShotList, hook: HookLetter, frame: number, x: number, y: number): Located {
-  const map = hitmapAt(planner, list, hook, frame);
+  const map = hitmapAt(plannerFor(list), list, hook, frame);
   const px = x * FRAME_W;
   const py = y * FRAME_H;
   let obj = hitTest(map, px, py);

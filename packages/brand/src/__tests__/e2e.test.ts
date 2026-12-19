@@ -170,11 +170,18 @@ async function runBrand(opts: { name: string; sources: SourceDoc[]; brief: Brand
   expect(await approveItem(approveDeps, { itemId: first.id })).toEqual({ alreadyApproved: true });
   expect(store.voiceStarts).toHaveLength(1);
 
-  // Approve all the rest in one pass.
-  for (const i of thisWeek.slice(1)) await approveItem(approveDeps, { itemId: i.id });
+  // The second video gets its own style and voice; the rest keep the brand's style and the recommended voice.
+  const second = thisWeek[1]!;
+  const otherStyle = "33333333-3333-4333-8333-333333333333";
+  await approveItem(approveDeps, { itemId: second.id, edits: { styleVersionId: otherStyle, voiceId: "voice_picked_by_founder" } });
+  const secondProject = store.projects.get(store.items.get(second.id)!.project_id!)!;
+  expect(secondProject).toMatchObject({ styleVersionId: otherStyle, voiceId: "voice_picked_by_founder" });
+
+  for (const i of thisWeek.slice(2)) await approveItem(approveDeps, { itemId: i.id });
   expect(store.voiceStarts).toHaveLength(thisWeek.length);
   expect([...store.items.values()].filter((i) => i.status === "approved")).toHaveLength(thisWeek.length);
-  expect(store.voiceStarts.every((v) => v.voiceId === "voice_default")).toBe(true);
+  expect(store.voiceStarts.filter((v) => v.voiceId !== "voice_default").map((v) => v.voiceId)).toEqual(["voice_picked_by_founder"]);
+  expect(store.projects.get(store.items.get(thisWeek[2]!.id)!.project_id!)!.styleVersionId).toBe(brand.style_version_id);
 
   // ---- 5. render ----
   expect((await tick(deps(w, adapter))).started).toBe(0); // the drafts are not ready yet

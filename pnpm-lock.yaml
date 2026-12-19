@@ -163,13 +163,10 @@ importers:
         version: 2.19.1(@react-three/fiber@8.18.0(@types/react@19.3.3)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(three@0.170.0))(@types/three@0.170.0)(react@18.3.1)(three@0.170.0)
       '@remotion/cli':
         specifier: 4.0.548
-        version: 4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+        version: 4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
       '@remotion/three':
         specifier: 4.0.548
         version: 4.0.548(@react-three/fiber@8.18.0(@types/react@19.3.3)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(three@0.170.0))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(remotion@4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(three@0.170.0)
-      lore-style-ink-mill:
-        specifier: workspace:*
-        version: link:../../styles/ink-mill
       postprocessing:
         specifier: 6.39.6
         version: 6.39.6(three@0.170.0)
@@ -188,7 +185,7 @@ importers:
     devDependencies:
       '@remotion/bundler':
         specifier: 4.0.548
-        version: 4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@remotion/renderer':
         specifier: 4.0.548
         version: 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -240,7 +237,7 @@ importers:
         version: link:../shared
       '@remotion/bundler':
         specifier: 4.0.548
-        version: 4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@remotion/renderer':
         specifier: 4.0.548
         version: 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -299,38 +296,7 @@ importers:
     devDependencies:
       '@remotion/cli':
         specifier: 4.0.548
-        version: 4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
-      '@types/node':
-        specifier: ^22.20.7
-        version: 22.20.7
-      '@types/react':
-        specifier: ^19.3.3
-        version: 19.3.3
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15))
-
-  styles/ink-mill:
-    dependencies:
-      '@lore/style-sdk':
-        specifier: workspace:*
-        version: link:../../packages/style-sdk
-      react:
-        specifier: 18.3.1
-        version: 18.3.1
-      react-dom:
-        specifier: 18.3.1
-        version: 18.3.1(react@18.3.1)
-      remotion:
-        specifier: 4.0.548
-        version: 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-    devDependencies:
-      '@remotion/cli':
-        specifier: 4.0.548
-        version: 4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+        version: 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
@@ -5079,7 +5045,7 @@ snapshots:
       react-refresh: 0.18.0
       remotion: 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       style-loader: 4.0.0(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
-      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
     transitivePeerDependencies:
       - '@minify-html/node'
       - '@module-federation/runtime-tools'
@@ -5107,7 +5073,7 @@ snapshots:
       '@remotion/timeline-utils': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@rspack/core': 2.3.0(@swc/helpers@0.5.24)
       '@rspack/plugin-react-refresh': 2.0.2(@rspack/core@2.3.0)(react-refresh@0.18.0)
-      css-loader: 7.1.4(@rspack/core@2.3.0(@swc/helpers@0.5.24))(webpack@5.105.0(esbuild@0.28.1))
+      css-loader: 7.1.4(@rspack/core@2.3.0)(webpack@5.105.0(esbuild@0.28.1))
       esbuild: 0.28.1
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
@@ -5137,7 +5103,49 @@ snapshots:
 
   '@remotion/captions@4.0.548': {}
 
-  '@remotion/cli@4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)':
+  '@remotion/cli@4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)':
+    dependencies:
+      '@babel/parser': 7.24.1
+      '@remotion/bundler': 4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/codemods': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/licensing': 4.0.548
+      '@remotion/media-utils': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/player': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/renderer': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/studio': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/studio-protocol': 4.0.548
+      '@remotion/studio-server': 4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+      '@remotion/studio-shared': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      dotenv: 17.3.1
+      mediabunny: 1.66.0
+      minimist: 1.2.6
+      prompts: 2.4.2
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      remotion: 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      semver: 7.5.3
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@module-federation/runtime-tools'
+      - '@remotion/video-matting'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/helpers'
+      - '@swc/html'
+      - bufferutil
+      - clean-css
+      - cssnano
+      - csso
+      - html-minifier-terser
+      - lightningcss
+      - postcss
+      - supports-color
+      - typescript
+      - uglify-js
+      - utf-8-validate
+      - webpack-cli
+
+  '@remotion/cli@4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)':
     dependencies:
       '@babel/parser': 7.24.1
       '@remotion/bundler': 4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -5148,7 +5156,7 @@ snapshots:
       '@remotion/renderer': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@remotion/studio': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@remotion/studio-protocol': 4.0.548
-      '@remotion/studio-server': 4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+      '@remotion/studio-server': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
       '@remotion/studio-shared': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       dotenv: 17.3.1
       mediabunny: 1.66.0
@@ -5296,7 +5304,49 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@remotion/studio-server@4.0.548(@swc/helpers@0.5.24)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)':
+  '@remotion/studio-server@4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)':
+    dependencies:
+      '@babel/parser': 7.24.1
+      '@babel/types': 7.24.0
+      '@remotion/bundler': 4.0.548(@swc/helpers@0.5.24)(postcss@8.5.34)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/codemods': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/renderer': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@remotion/studio-protocol': 4.0.548
+      '@remotion/studio-shared': 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@svgr/core': 8.1.0(typescript@5.9.3)
+      '@svgr/plugin-jsx': 8.1.0(@svgr/core@8.1.0(typescript@5.9.3))
+      kiwi-schema: 0.5.0
+      memfs: 3.4.3
+      open: 8.4.2
+      recast: 0.23.21
+      remotion: 4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      semver: 7.5.3
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@module-federation/runtime-tools'
+      - '@remotion/video-matting'
+      - '@remotion/whisper-webgpu'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/helpers'
+      - '@swc/html'
+      - bufferutil
+      - clean-css
+      - cssnano
+      - csso
+      - html-minifier-terser
+      - lightningcss
+      - postcss
+      - react
+      - react-dom
+      - supports-color
+      - typescript
+      - uglify-js
+      - utf-8-validate
+      - webpack-cli
+
+  '@remotion/studio-server@4.0.548(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)':
     dependencies:
       '@babel/parser': 7.24.1
       '@babel/types': 7.24.0
@@ -6292,9 +6342,9 @@ snapshots:
       semver: 7.8.6
     optionalDependencies:
       '@rspack/core': 2.3.0(@swc/helpers@0.5.24)
-      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
 
-  css-loader@7.1.4(@rspack/core@2.3.0(@swc/helpers@0.5.24))(webpack@5.105.0(esbuild@0.28.1)):
+  css-loader@7.1.4(@rspack/core@2.3.0)(webpack@5.105.0(esbuild@0.28.1)):
     dependencies:
       icss-utils: 5.1.0(postcss@8.5.34)
       postcss: 8.5.34
@@ -7436,6 +7486,15 @@ snapshots:
 
   scheduler@0.28.0: {}
 
+  schema-utils@4.8.5(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34)):
+    dependencies:
+      '@types/json-schema': 7.0.15
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv-keywords: 5.1.0(ajv@8.20.0)
+    optionalDependencies:
+      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
+
   schema-utils@4.8.5(webpack@5.105.0(esbuild@0.28.1)):
     dependencies:
       '@types/json-schema': 7.0.15
@@ -7444,15 +7503,6 @@ snapshots:
       ajv-keywords: 5.1.0(ajv@8.20.0)
     optionalDependencies:
       webpack: 5.105.0(esbuild@0.28.1)
-
-  schema-utils@4.8.5(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34)):
-    dependencies:
-      '@types/json-schema': 7.0.15
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
-      ajv-keywords: 5.1.0(ajv@8.20.0)
-    optionalDependencies:
-      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
 
   semver@6.3.2: {}
 
@@ -7641,7 +7691,7 @@ snapshots:
 
   style-loader@4.0.0(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34)):
     dependencies:
-      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
 
   style-loader@4.0.0(webpack@5.105.0(esbuild@0.28.1)):
     dependencies:
@@ -7695,13 +7745,13 @@ snapshots:
     dependencies:
       bintrees: 1.0.2
 
-  terser-webpack-plugin@5.6.1(esbuild@0.28.1)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34)):
+  terser-webpack-plugin@5.6.1(esbuild@0.28.1)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34)):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
-      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34))
+      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
       terser: 5.51.4
-      webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.34)
+      webpack: 5.105.0(esbuild@0.28.2)(postcss@8.5.34)
     optionalDependencies:
       esbuild: 0.28.1
       postcss: 8.5.34
@@ -7973,7 +8023,7 @@ snapshots:
       - postcss
       - uglify-js
 
-  webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34):
+  webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34):
     dependencies:
       '@types/eslint-scope': 3.7.7
       '@types/estree': 1.0.11
@@ -7995,9 +8045,9 @@ snapshots:
       loader-runner: 4.3.2
       mime-types: 2.1.35
       neo-async: 2.6.2
-      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34))
+      schema-utils: 4.8.5(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
       tapable: 2.3.4
-      terser-webpack-plugin: 5.6.1(esbuild@0.28.1)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.2)(postcss@8.5.34))
+      terser-webpack-plugin: 5.6.1(esbuild@0.28.1)(postcss@8.5.34)(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.34))
       watchpack: 2.6.4
       webpack-sources: 3.7.1
     transitivePeerDependencies:

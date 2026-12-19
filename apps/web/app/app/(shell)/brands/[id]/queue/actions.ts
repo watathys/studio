@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { ensureVoiceUsable, VoiceUnavailableError } from "@lore/ai";
 import { approveItem, rewriteItem, zonedInstant, BrandError } from "@lore/brand";
-import { IdSchema, PostTimeSchema, QueueEditsSchema } from "@lore/shared";
+import { IdSchema, PostTimeSchema, QueueEditsSchema, type QueueEdits } from "@lore/shared";
 import { failResult as fail, UserError, type ActionResult } from "@/lib/action-helpers";
 import { brandOrThrow } from "@/lib/brands/context";
 import { brandDeps, recommendVoiceFor, startVoice } from "@/lib/brands/deps";
+import { latestStyleVersion } from "@/lib/brands/styles";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const paths = (brandId: string) => {
@@ -26,17 +28,34 @@ async function itemOf(brandId: string, itemIdRaw: string) {
 
 const messageOf = (e: unknown) => (e instanceof BrandError ? new UserError(e.message) : e);
 
-/** Approves one video with the edits the founder made. The voice step starts, then the rest runs by itself. */
+/** A library voice is added to the account before it is used, so the voice step never meets a voice it cannot read. */
+async function usableVoice(voice: NonNullable<QueueEdits["voice"]>): Promise<string> {
+  try {
+    await ensureVoiceUsable({ id: voice.id, publicOwnerId: voice.publicOwnerId, name: voice.name });
+    return voice.id;
+  } catch (e) {
+    if (e instanceof VoiceUnavailableError) throw new UserError(e.message);
+    throw e;
+  }
+}
+
+/**
+ * Approves one video with the edits the founder made, in the style and voice they chose for it (the brand's style and
+ * the recommended voice when they chose none). The voice step starts, then the rest runs by itself.
+ */
 export async function approveQueueItem(brandId: string, itemId: string, editsRaw: unknown): Promise<ActionResult> {
   try {
     const { brand, item } = await itemOf(brandId, itemId);
     const edits = QueueEditsSchema.safeParse(editsRaw ?? {});
     if (!edits.success) throw new UserError("Something in your edits is too long or empty.");
+    const { style_id, voice, ...rest } = edits.data;
+    const styleVersionId = style_id ? await latestStyleVersion(style_id) : undefined;
+    const voiceId = voice ? await usableVoice(voice) : undefined;
     const { stores } = brandDeps();
     try {
       await approveItem(
         { store: stores.approve, startVoice, recommendVoice: ({ itemId: id }) => recommendVoiceFor(id) },
-        { itemId: item.id, edits: edits.data },
+        { itemId: item.id, edits: { ...rest, styleVersionId, voiceId } },
       );
     } catch (e) {
       throw messageOf(e);

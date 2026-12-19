@@ -125,9 +125,11 @@ function answer(tool: string, prompt: string, options: FakeModelOptions): unknow
       const words = Math.round(Math.max(length - HOOK_SECONDS, 10) * WORDS_PER_SECOND);
       const count = Math.max(1, Math.round(words / 10));
       const researched = /Research first with web search/.test(prompt);
+      // Stories and tips end on the product, as the prompt asks.
+      const plug = prompt.match(/End on the brand: name "([^"]+)"/)?.[1];
       return {
         lines: Array.from({ length: count }, (_, i) => ({
-          line: tenWords(i, "Soda"),
+          line: plug && i === count - 1 ? `People now reach for ${plug} in this exact moment.` : tenWords(i, "Soda"),
           ...(researched ? { source_url: HISTORY_URL } : {}),
         })),
       };

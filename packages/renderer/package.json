@@ -25,7 +25,6 @@
     "@react-three/postprocessing": "2.19.1",
     "@remotion/cli": "4.0.548",
     "@remotion/three": "4.0.548",
-    "lore-style-ink-mill": "workspace:*",
     "postprocessing": "6.39.6",
     "react": "18.3.1",
     "react-dom": "18.3.1",

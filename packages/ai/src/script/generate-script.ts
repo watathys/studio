@@ -5,10 +5,10 @@ import {
   type GenerateScriptInput,
   type GeneratedScript,
 } from "@lore/shared";
-import { briefSourceUrls, normalizeSourceUrl } from "@lore/shared";
+import { briefSourceUrls, normalizeSourceUrl, PLUGGED_KINDS, type ScriptLine } from "@lore/shared";
 import { avoidedWordProblems, briefBlock, kindRule, type BrandContext } from "../brand-mode/context";
 import { cachedBlock, createAnthropicClient, type ModelClient } from "../clients/anthropic";
-import { generateJson } from "../generate-json";
+import { generateJson, normalizeUrl } from "../generate-json";
 import { SCRIPT_RULES } from "../prompts/script-rules";
 import { styleGuideBlocks } from "../prompts/style";
 import { targetBodyWords, validateScript } from "./validate";
@@ -54,6 +54,7 @@ function buildPrompt(input: GenerateScriptInput, sourcing: Sourcing, brand?: Bra
       ? `The user pasted their own script. Keep their story, facts and voice. Do not start over: split it into one-idea lines, tighten it for the ear, cut it to the word target, and make the last line loop. Never add a sign-off.\n\n<pasted_script>\n${input.pastedScript}\n</pasted_script>`
       : undefined,
     brand ? `For this brand: ${kindRule(brand.kind)}` : undefined,
+    brand && PLUGGED_KINDS.has(brand.kind) ? `End on the brand: name "${brand.brief.name}" in one of the last ${PLUG_WINDOW} lines.` : undefined,
     brand?.founderNote ? `The founder's note, in their words (the only source for what happened):\n<founder_note>\n${brand.founderNote}\n</founder_note>` : undefined,
     sourcingLine(sourcing),
   ];
@@ -93,18 +94,45 @@ export async function generateScript(
       ...validateScript(script.lines, {
         lengthS: input.lengthS,
         requireSources: research,
-        allowedUrls: research ? sourceUrls : undefined,
+        allowedUrls: research ? withBriefLinks(sourceUrls, brand) : undefined,
       }),
       ...(brand
         ? [
             ...avoidedWordProblems(script.lines.map((l, i) => ({ label: `Line ${i + 1}`, text: l.line })), brand.brief),
             ...(sourcing === "brief" ? foreignSourceProblems(script.lines, allowedBriefUrls) : []),
+            ...(PLUGGED_KINDS.has(brand.kind) ? plugProblems(script.lines, brand.brief.name) : []),
           ]
         : []),
     ],
   });
 
   return value;
+}
+
+/** How near the end a story or tips video must name the product. */
+const PLUG_WINDOW = 3;
+
+/** A researched story may cite the brief's own links on the line that brings the product in. */
+function withBriefLinks(searched: ReadonlySet<string>, brand?: BrandContext): ReadonlySet<string> {
+  if (!brand) return searched;
+  const facts = brand.brief.facts.flatMap((f) => (f.source ? [normalizeUrl(f.source)] : []));
+  return new Set([...searched, ...facts]);
+}
+
+/** True when a line names the brand: its full name, or the first word of a longer one ("Kazzi" for "Kazzi Soda"). */
+export function namesBrand(line: string, name: string): boolean {
+  const text = line.toLowerCase();
+  const full = name.trim().toLowerCase();
+  const first = full.split(/\s+/)[0] ?? "";
+  return text.includes(full) || (first.length >= 3 && new RegExp(`\\b${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text));
+}
+
+/** A story or tips video ends on the product: it is named in one of the last lines. */
+export function plugProblems(lines: readonly ScriptLine[], name: string): string[] {
+  const tail = lines.slice(-PLUG_WINDOW);
+  return tail.some((l) => namesBrand(l.line, name))
+    ? []
+    : [`The video must end on ${name}: name it in one of the last ${PLUG_WINDOW} lines, as a tip, through the brief's facts.`];
 }
 
 /** In brief-backed scripts a source_url must be a link from the brief's facts. */

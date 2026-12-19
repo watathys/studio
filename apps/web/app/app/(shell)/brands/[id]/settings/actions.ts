@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { VOICES } from "@lore/ai";
 import { createPublishAdapter } from "@lore/brand";
-import { BrandSettingsSchema, IdSchema } from "@lore/shared";
+import { BrandSettingsSchema } from "@lore/shared";
 import { getPublishEnv } from "@lore/shared/env";
 import { failResult as fail, UserError, type ActionResult } from "@/lib/action-helpers";
 import { brandOrThrow } from "@/lib/brands/context";
+import { latestStyleVersion } from "@/lib/brands/styles";
 import { requireAdminAction } from "@/lib/creators/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -33,16 +34,7 @@ export async function saveSettings(brandId: string, input: SettingsInput): Promi
     const { brand } = await brandOrThrow(brandId);
     const admin = createAdminClient();
 
-    let styleVersionId: string | null = null;
-    if (input.style_id) {
-      const style = IdSchema.safeParse(input.style_id);
-      if (!style.success) throw new UserError("Pick a style from the list.");
-      const live = await admin.from("styles").select("id").eq("id", style.data).eq("status", "live").maybeSingle();
-      if (!live.data) throw new UserError("That style is not available.");
-      const v = await admin.from("style_versions").select("id").eq("style_id", style.data).order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (!v.data) throw new UserError("That style has no published version yet.");
-      styleVersionId = v.data.id;
-    }
+    const styleVersionId = input.style_id ? await latestStyleVersion(input.style_id) : null;
 
     const parsed = BrandSettingsSchema.safeParse({ ...input, style_version_id: styleVersionId, voice_id: input.voice_id || null });
     if (!parsed.success) throw new UserError(parsed.error.issues[0]?.message ? `Check the settings: ${parsed.error.issues[0].message}.` : "Check the settings.");

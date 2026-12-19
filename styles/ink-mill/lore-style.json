@@ -1,6 +1,0 @@
-{
-  "name": "Ink Mill",
-  "slug": "ink-mill",
-  "kind": "2d",
-  "entry": "src/pack.tsx"
-}

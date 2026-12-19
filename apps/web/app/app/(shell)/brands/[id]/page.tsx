@@ -202,7 +202,7 @@ function NextAction({ step, brand, base, hasDraft, isReading, waiting, hasAccoun
     case "calendar":
       return <RunButton action={planCalendar.bind(null, brand.id)}>Plan the next 30 days</RunButton>;
     case "videos":
-      return brand.style_version_id ? <RunButton action={makeThisWeek.bind(null, brand.id)}>Make this week’s videos</RunButton> : link(`${base}/settings#style`, "Pick your video style");
+      return brand.style_version_id ? <RunButton action={makeThisWeek.bind(null, brand.id)} then={`${base}/queue`}>Make this week’s videos</RunButton> : link(`${base}/settings#style`, "Pick your video style");
     case "posting":
       if (waiting) return link(`${base}/queue`, `Approve ${waiting} ${waiting === 1 ? "video" : "videos"}`);
       return link(`${base}/settings#instagram`, hasAccount ? "Turn on auto-post" : "Connect Instagram");

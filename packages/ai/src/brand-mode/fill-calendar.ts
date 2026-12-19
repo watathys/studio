@@ -39,11 +39,11 @@ const CalendarSchema = z.object({ ideas: z.array(CalendarIdeaSchema) });
 
 const KIND_GUIDE: Record<ContentKind, string> = {
   history_story:
-    "a story from the history of the struggle in one of the moments (where the problem came from, a person, a failure, a surprising turn). It can be researched later, so name a real, specific episode, not a theme. The brand itself is barely in it.",
+    "a story from the history of the struggle in one of the moments (where the problem came from, a person, a failure, a surprising turn), for people who live that moment. It can be researched later, so name a real, specific episode, not a theme. The story carries the video; the product comes in at the end as how people handle it today.",
   howto:
-    "a small how-to for one of the moments, something the viewer can use the next time they are in it, ending on a result they can see. About their life, not an ad. The product appears only where it truly belongs.",
+    "tips for people in one of the moments: three to five specific, useful ways to handle it that a viewer would save (for a study app: how to really learn something on the walk to class). Most tips work without the product; the product is the last one, and the video ends on it. About their life, not an ad.",
   explainer:
-    "opens on the struggle from one moment happening, as a scene, then shows how the product changes that moment: a before and an after. What the product does comes only from the brief's facts.",
+    "how to use the product in one of the moments: opens on the struggle happening, as a scene, then shows the product being used step by step and what changes. What the product does comes only from the brief's facts.",
   build_in_public:
     "a founder build-in-public clip. The founder will fill in what really happened. Write the ANGLE and the question to answer (for example 'the user moment that made us build this'), never the events themselves.",
 };

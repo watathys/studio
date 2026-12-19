@@ -16,6 +16,10 @@ export type Edits = {
   lines?: ScriptLine[];
   hook?: { letter: HookLetter; spoken: string; on_screen: string };
   caption?: string;
+  /** This video's style, when it is not the brand's. */
+  styleVersionId?: string;
+  /** This video's voice, when it is not the recommended one. The caller has already made it usable. */
+  voiceId?: string;
 };
 
 /** What a person typed that the brand has asked never to say. Checked again here: the approval is the last gate. */
@@ -62,6 +66,8 @@ export async function approveItem(deps: ApproveDeps, input: { itemId: string; ed
   const problems = avoidedInEdits(brief.body, { lines, spoken, onScreen, caption });
   if (problems.length) throw new BrandError(problems.join(" "));
 
+  // Before the voice is recommended: the recommendation looks at the style.
+  if (input.edits?.styleVersionId) await store.setProjectStyle(item.project_id, input.edits.styleVersionId);
   if (input.edits?.lines && !(await store.saveLines(script.scriptId, lines))) throw new BrandError("This script was already approved.");
   if (input.edits?.hook) await store.updateHook(item.project_id, hook.letter, { spoken, on_screen: onScreen });
   await store.markHookApproved(item.project_id, hook.letter);
@@ -69,7 +75,7 @@ export async function approveItem(deps: ApproveDeps, input: { itemId: string; ed
   // The conditional approval is the single door: a double click gets `false` here and stops.
   if (!(await store.approveScript(script.scriptId))) return { alreadyApproved: true };
 
-  const voiceId = brand.voice_id ?? (await deps.recommendVoice({ itemId: item.id }));
+  const voiceId = input.edits?.voiceId ?? brand.voice_id ?? (await deps.recommendVoice({ itemId: item.id }));
   await store.setProjectVoice(item.project_id, voiceId);
   await store.transition(item.id, "in_review", {
     status: "approved",

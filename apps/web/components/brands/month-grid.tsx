@@ -4,8 +4,8 @@ import { STATUS_LABEL, STATUS_TONE } from "./status-chip";
 
 const KIND_SHORT: Record<ContentKind, string> = {
   history_story: "Story",
-  howto: "How-to",
-  explainer: "Explainer",
+  howto: "Tips",
+  explainer: "How to use",
   build_in_public: "Build",
 };
 

@@ -75,7 +75,7 @@ export function CalendarRow({ item, pillar, timeZone, canMake }: Props) {
       {open || item.status === "skipped" ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {open && canMake ? (
-            <RunButton action={makeOne.bind(null, item.brand_id, item.id)} size="sm" variant="outline" disabled={needsNote && !item.founder_note.trim()}>
+            <RunButton action={makeOne.bind(null, item.brand_id, item.id)} then={`/app/brands/${item.brand_id}/queue`} size="sm" variant="outline" disabled={needsNote && !item.founder_note.trim()}>
               Make this one now
             </RunButton>
           ) : null}

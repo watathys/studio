@@ -1,6 +1,17 @@
 export { StoryShort, type StoryShortProps } from "./StoryShort";
 export { FPS, HEIGHT, RemotionRoot, WIDTH } from "./Root";
 export { lanternPro } from "./lantern-pro";
+export { styleShort } from "./style-short";
+export { existential } from "./existential";
+export { impasto } from "./impasto";
+export { midCentury } from "./midcentury";
+export { paperPopUp } from "./paper";
+export { retroAnime } from "./anime";
+export { rubberHose } from "./rubberhose";
+export { stickFigure } from "./stick";
+export { watercolor } from "./watercolor";
+export { woodblock } from "./woodblock";
+export { plannerFor } from "./planners";
 export { DEFAULT_STYLE, FIRST_PARTY_STYLES, styleFor, UnknownStyleError, type DrawableStyle } from "./styles";
 export { hitmapAt, hitTest, projectView, type HitMap, type HitObject } from "./hitmap";
 export type { RenderablePack, ScenePlan, FrameView } from "./types";
