@@ -16,7 +16,7 @@ export const PACE_RULES: Readonly<Record<Pace, PaceRules>> = {
 };
 
 /** The peaceful styles. Every other style is lively. */
-export const CALM_STYLES: readonly string[] = ["rubber-hose", "watercolor"];
+export const CALM_STYLES: readonly string[] = ["rubber-hose", "watercolor", "paper-pop-up"];
 
 export const paceOf = (style: string | undefined): Pace => (style && CALM_STYLES.includes(style) ? "calm" : "lively");
 /** The middle of what the planner aims for, seconds per shot. */

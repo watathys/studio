@@ -24,7 +24,7 @@ export const FIRST_PARTY_STYLE_DATA: readonly FirstPartyStyle[] = [
   { name: "Impasto", ...StylePackDataSchema.parse({ slug: "impasto", kind: "2d", catalog: IMPASTO_CATALOG, guideMd: IMPASTO_GUIDE, referenceFrames: [] }) },
   { name: "Existential", ...StylePackDataSchema.parse({ slug: "existential", kind: "2d", catalog: EXISTENTIAL_CATALOG, guideMd: EXISTENTIAL_GUIDE, referenceFrames: [] }) },
   { name: "Rubber hose", ...StylePackDataSchema.parse({ slug: "rubber-hose", kind: "2d", catalog: RUBBER_HOSE_CATALOG, guideMd: RUBBER_HOSE_GUIDE, referenceFrames: [] }) },
-  { name: "Paper pop-up", ...StylePackDataSchema.parse({ slug: "paper-pop-up", kind: "2d", catalog: PAPER_POP_UP_CATALOG, guideMd: PAPER_POP_UP_GUIDE, referenceFrames: [] }) },
+  { name: "Paper pop-up", ...StylePackDataSchema.parse({ slug: "paper-pop-up", kind: "3d", catalog: PAPER_POP_UP_CATALOG, guideMd: PAPER_POP_UP_GUIDE, referenceFrames: [] }) },
   { name: "Stick figure", ...StylePackDataSchema.parse({ slug: "stick-figure", kind: "2d", catalog: STICK_FIGURE_CATALOG, guideMd: STICK_FIGURE_GUIDE, referenceFrames: [] }) },
   { name: "Retro anime", ...StylePackDataSchema.parse({ slug: "retro-anime", kind: "2d", catalog: RETRO_ANIME_CATALOG, guideMd: RETRO_ANIME_GUIDE, referenceFrames: [] }) },
   { name: "Watercolor", ...StylePackDataSchema.parse({ slug: "watercolor", kind: "2d", catalog: WATERCOLOR_CATALOG, guideMd: WATERCOLOR_GUIDE, referenceFrames: [] }) },

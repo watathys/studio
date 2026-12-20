@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { type HookLetter, type Part, type Resolution, type ShotList } from "@lore/shared";
 import { buildTimeline, type PlacedShot } from "./timeline";
-import { RENDERER_VERSION } from "./version";
+import { PAPER_LOOK_VERSION, RENDERER_VERSION } from "./version";
 
 export { RENDERER_VERSION };
 
@@ -67,6 +67,10 @@ export function clipKey(
     chain.push({ shot: prev.shot, partIndex: prev.partIndex });
   }
 
+  // Paper pop-up is one take: the camera and everything that stands about come from all the shots before this one in its
+  // part. Its own look version, so that a change to it does not draw every other style's clips again.
+  const take = list.style === "paper-pop-up" ? { look: PAPER_LOOK_VERSION, before: shots.filter((s) => s.index < placed.index && samePart(s.index)).map((s) => ({ shot: s.shot, frames: s.b - s.a })) } : undefined;
+
   const next = at(placed.index + 1);
   const whipOut = next && samePart(placed.index + 1) && next.shot.transition === "whip" ? (next.partIndex % 2 ? 1 : -1) : 0;
 
@@ -89,6 +93,7 @@ export function clipKey(
       partIndex: placed.partIndex,
       chain,
       whipOut,
+      take,
       words,
       // Only when a note set it, so lists that never had one keep the keys (and the cached clips) they had.
       captionStyle: list.captionStyle,

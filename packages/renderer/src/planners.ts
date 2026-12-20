@@ -8,7 +8,8 @@ import { STYLE as EXISTENTIAL } from "./existential/style";
 import { STYLE as IMPASTO } from "./impasto/style";
 import { STYLE as MID_CENTURY } from "./midcentury/style";
 import { STYLE as RETRO_ANIME } from "./anime/style";
-import { STYLE as PAPER_POP_UP } from "./paper/style";
+import { buildPaperPlan, paperScenePlan } from "./paper/plan";
+import { PEOPLE as PAPER_PEOPLE } from "./paper/style";
 import { STYLE as RUBBER_HOSE } from "./rubberhose/style";
 import { STYLE as STICK_FIGURE } from "./stick/style";
 import { STYLE as WATERCOLOR } from "./watercolor/style";
@@ -34,7 +35,7 @@ const PLANNERS: Record<string, Planner> = {
   existential: flat(EXISTENTIAL),
   "rubber-hose": flat(RUBBER_HOSE),
   "stick-figure": flat(STICK_FIGURE),
-  "paper-pop-up": flat(PAPER_POP_UP),
+  "paper-pop-up": { slug: "paper-pop-up", plan: (list, hook) => paperScenePlan(buildPaperPlan(PAPER_PEOPLE, list, hook), NoScene) },
   watercolor: flat(WATERCOLOR),
   "retro-anime": flat(RETRO_ANIME),
   woodblock: flat(WOODBLOCK),

@@ -1,13 +1,32 @@
-// The paper pop-up StylePack: a craft-paper book in stop motion. Drawing, cast and guide are our own.
-import { canvasPack } from "../flat/canvas-pack";
-import { ROUND } from "../flat/fonts";
-import { INK, PAPER_LOOK } from "./look";
-import { CATALOG, GUIDE_MD, STYLE } from "./style";
+// The paper pop-up StylePack: a 3D world of cut card in one long take. Geometry, textures, cast and guide are our own.
+import type { ComponentType } from "react";
+import type { CompositionProps, HookLetter, ShotList } from "@lore/shared";
+import type { RenderableCompositionProps, RenderablePack, ScenePlan } from "../types";
+import { PaperPopUpFilm } from "./Composition";
+import { buildPaperPlan, paperScenePlan, type PaperPlan } from "./plan";
+import { CATALOG, GUIDE_MD, PEOPLE, SLUG } from "./style";
 
-export const paperPopUp = canvasPack({
-  style: STYLE, catalog: CATALOG, guideMd: GUIDE_MD, look: PAPER_LOOK,
-  lettering: {
-    title: { fontFamily: `"${ROUND}", sans-serif`, fontWeight: 600, fontSize: 124, color: "#f0544f", WebkitTextStroke: "22px #fffaf0", paintOrder: "stroke fill", filter: "drop-shadow(8px 11px 7px rgba(58,32,52,0.4))" },
-    label: { fontFamily: `"${ROUND}", sans-serif`, fontWeight: 600, color: INK, background: "#ffc93c", border: "8px solid #fffaf0", borderRadius: 10, boxShadow: "7px 9px 10px rgba(58,32,52,0.35)" },
-  },
-});
+const NoScene = () => null;
+const plans = new WeakMap<ShotList, Map<HookLetter, { plan: PaperPlan; scene: ScenePlan }>>();
+
+function planned(list: ShotList, hook: HookLetter) {
+  const byHook = plans.get(list) ?? new Map<HookLetter, { plan: PaperPlan; scene: ScenePlan }>();
+  plans.set(list, byHook);
+  const known = byHook.get(hook);
+  if (known) return known;
+  const plan = buildPaperPlan(PEOPLE, list, hook);
+  const made = { plan, scene: paperScenePlan(plan, NoScene) };
+  byHook.set(hook, made);
+  return made;
+}
+
+const Composition = ({ shotList, hook, audioUrl, samples }: RenderableCompositionProps & { samples?: number }) => {
+  const { plan, scene } = planned(shotList, hook);
+  return <PaperPopUpFilm plan={plan} scene={scene} shotList={shotList} hook={hook} {...(audioUrl ? { audioUrl } : {})} {...(samples ? { samples } : {})} />;
+};
+
+export const paperPopUp: RenderablePack = {
+  slug: SLUG, kind: "3d", catalog: CATALOG, guideMd: GUIDE_MD, referenceFrames: [],
+  Composition: Composition as ComponentType<CompositionProps>,
+  plan: (list, hook) => planned(list, hook).scene,
+};

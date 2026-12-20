@@ -3,6 +3,7 @@ import { officeHowTo } from "./office";
 import { streetHook } from "./street";
 import { shopStory } from "./shop";
 import { flatStory } from "./flat";
+import { valleyStory } from "./valley";
 
 const SHARED_PLACES = { shop: "shop", office: "office", street: "street", home: "living_room", cafe: "cafe", open: "park", show: "stage", board: "idea_wall", trade: "workshop" };
 export const midCenturyStory = flatStory("mid-century", { owner: "shop_owner", helper: "maker_woman", customer: "customer_woman", expert: "builder", boss: "boss", kid: "kid" }, SHARED_PLACES);
@@ -15,7 +16,7 @@ export const watercolorStory = flatStory("watercolor", { owner: "grocer", helper
 export const retroAnimeStory = flatStory("retro-anime", { owner: "shopkeeper", helper: "pilot", customer: "idol", expert: "mechanic", boss: "rival", kid: "kid" }, SHARED_PLACES);
 export const woodblockStory = flatStory("woodblock", { owner: "merchant", helper: "painter", customer: "lady", expert: "carpenter", boss: "magistrate", kid: "child" }, { shop: "market_shop", office: "paper_room", street: "lantern_street", home: "family_room", cafe: "tea_house", open: "garden", show: "stage", board: "scroll_wall", trade: "workshop" });
 
-export { konbiniStory, officeHowTo, shopStory, streetHook };
+export { valleyStory, konbiniStory, officeHowTo, shopStory, streetHook };
 export const SAMPLES = [
   { id: "konbini-story", title: "Konbini story", shotList: konbiniStory },
   { id: "office-how-to", title: "Office how-to", shotList: officeHowTo },
@@ -27,6 +28,7 @@ export const SAMPLES = [
   { id: "rubber-hose-story", title: "Listening story (rubber hose)", shotList: rubberHoseStory },
   { id: "stick-figure-story", title: "Listening story (stick figure)", shotList: stickFigureStory },
   { id: "paper-pop-up-story", title: "Listening story (paper pop-up)", shotList: paperStory },
+  { id: "paper-valley", title: "The valley (paper pop-up)", shotList: valleyStory },
   { id: "watercolor-story", title: "Listening story (watercolor)", shotList: watercolorStory },
   { id: "retro-anime-story", title: "Listening story (retro anime)", shotList: retroAnimeStory },
   { id: "woodblock-story", title: "Listening story (woodblock)", shotList: woodblockStory },

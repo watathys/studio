@@ -16,15 +16,13 @@ import { CAST as MID_CENTURY_CAST } from "../midcentury/cast";
 import { LOOK } from "../midcentury/palette";
 import { STYLE as MID_CENTURY } from "../midcentury/style";
 import { plannerFor } from "../planners";
-import { existentialStory, impastoStory, midCenturyStory, paperStory, retroAnimeStory, rubberHoseStory, stickFigureStory, watercolorStory, woodblockStory } from "../samples";
+import { existentialStory, impastoStory, midCenturyStory, retroAnimeStory, rubberHoseStory, stickFigureStory, watercolorStory, woodblockStory } from "../samples";
 import { CAST as ANIME_CAST } from "../anime/cast";
 import { ANIME_LOOK } from "../anime/look";
 import { STYLE as RETRO_ANIME } from "../anime/style";
 import { limb, type Pt } from "../flat/geom";
 import type { Look } from "../flat/look";
 import { MID_CENTURY_LOOK } from "../midcentury/look";
-import { PAPER_LOOK } from "../paper/look";
-import { STYLE as PAPER_POP_UP } from "../paper/style";
 import { RUBBER_HOSE_LOOK } from "../rubberhose/look";
 import { STYLE as RUBBER_HOSE } from "../rubberhose/style";
 import { STICK_LOOK } from "../stick/look";
@@ -36,7 +34,7 @@ import { STYLE as WOODBLOCK } from "../woodblock/style";
 
 const HOOKS = ["A", "B", "C", "D", "E"] as const;
 const STYLES: readonly (readonly [string, FlatStyle, ShotList])[] = [["mid-century", MID_CENTURY, midCenturyStory], ["impasto", IMPASTO, impastoStory], ["existential", EXISTENTIAL, existentialStory],
-  ["rubber-hose", RUBBER_HOSE, rubberHoseStory], ["stick-figure", STICK_FIGURE, stickFigureStory], ["paper-pop-up", PAPER_POP_UP, paperStory],
+  ["rubber-hose", RUBBER_HOSE, rubberHoseStory], ["stick-figure", STICK_FIGURE, stickFigureStory],
   ["watercolor", WATERCOLOR, watercolorStory], ["retro-anime", RETRO_ANIME, retroAnimeStory], ["woodblock", WOODBLOCK, woodblockStory]];
 
 describe.each(STYLES)("%s plan", (slug, style, list) => {
@@ -139,7 +137,6 @@ describe("every canvas look", () => {
     checkLook(MID_CENTURY_LOOK, MID_CENTURY);
     checkLook(RUBBER_HOSE_LOOK, RUBBER_HOSE);
     checkLook(STICK_LOOK, STICK_FIGURE);
-    checkLook(PAPER_LOOK, PAPER_POP_UP);
     checkLook(WATERCOLOR_LOOK, WATERCOLOR);
     checkLook(ANIME_LOOK, RETRO_ANIME);
     checkLook(WOODBLOCK_LOOK, WOODBLOCK);
