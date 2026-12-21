@@ -4,7 +4,7 @@ import { HOOK_LETTERS, hookPart, type CaptionWord, type HookLetter, type MusicTr
 import { validShotList, withHookCount } from "@lore/shared/fixtures";
 import { timeStretch } from "../../voice/audio/ffmpeg";
 import { duckEnvelope, speechSpans } from "../duck";
-import { dbToGain, gainToDb, measureLufs } from "../loudness";
+import { dbToGain, gainToDb, loudestLufs, measureLufs } from "../loudness";
 import { buildMusicBed } from "../music-bed";
 import { SAMPLES_PER_FRAME, mixAll, mixVariant, voiceGainDb, variantFrames, type MixInput, type VoiceParts } from "../mix";
 
@@ -88,6 +88,17 @@ describe("loudness", () => {
   });
 });
 
+describe("loudestLufs", () => {
+  it("hears a sharp click in a quiet recording as loud as the click alone", () => {
+    const click = burst(0.1);
+    const quiet = sine(300, 3, 0.02);
+    quiet.set(click, SR);
+    expect(loudestLufs(quiet)).toBeCloseTo(loudestLufs(click), 0);
+    expect(measureLufs(quiet)).toBeLessThan(loudestLufs(quiet) - 5);
+  });
+  it("calls silence silent", () => expect(loudestLufs(new Float32Array(SR))).toBe(-120));
+});
+
 describe("duckEnvelope", () => {
   const words = [{ s: 1, e: 1.5 }, { s: 1.6, e: 2.4 }, { s: 5, e: 5.4 }];
   const env = duckEnvelope(words, 8 * SR, SR, { circular: false });
@@ -146,10 +157,59 @@ describe("buildMusicBed", () => {
     expect(out.samples.length).toBe(SR * 20);
     expect(Math.abs(out.samples[out.samples.length - 1]! - out.samples[0]!)).toBeLessThanOrEqual(maxStep(bed()) * 2);
   });
+  describe("when the video loops", () => {
+    const BPM = 120; // a bar is 2 s
+    /** A click on every beat over a soft tone, 8 bars (16 s). */
+    const beats = () => {
+      const x = sine(200, 16, 0.02);
+      for (let b = 0; b < 32; b++) for (let i = 0; i < 480; i++) x[b * SR * 0.5 + i]! += 0.5 * Math.sin((2 * Math.PI * 1000 * i) / SR) * (1 - i / 480);
+      return x;
+    };
+    const clicksOf = (x: Float32Array) => {
+      const at: number[] = [];
+      for (let i = 0; i < x.length; i++) if (Math.abs(x[i]!) > 0.25 && (at.length === 0 || i - at[at.length - 1]! > SR * 0.1)) at.push(i);
+      return at;
+    };
+
+    it.skipIf(!hasFfmpeg)("fits whole bars when whole passes do not fit, so the beat carries on across the loop point", async () => {
+      const length = Math.round(SR * 23.4); // 1.46 passes, 11.7 bars
+      const out = await buildMusicBed({ samples: beats(), loopable: true, bpm: BPM, length, sr: SR, loopFormat: true, stretch: timeStretch });
+      expect(out.samples.length).toBe(length);
+      expect(out.tempo).toBeCloseTo(24 / 23.4, 3);
+      const clicks = clicksOf(out.samples);
+      const beat = length / 48;
+      const acrossTheLoop = clicks[0]! + length - clicks[clicks.length - 1]!;
+      expect(Math.abs(acrossTheLoop - beat)).toBeLessThan(SR * 0.02);
+      expect(clicks).toHaveLength(48);
+    });
+    it.skipIf(!hasFfmpeg)("does not swell at the loop point", async () => {
+      for (const seconds of [16, 24, 32]) { // 1 pass, 12 bars, 2 passes
+        const tone = sine(200, 16, 0.3);
+        const { samples: x } = await buildMusicBed({ samples: tone, loopable: true, bpm: BPM, length: SR * seconds, sr: SR, loopFormat: true, stretch: timeStretch });
+        const middle = db(rms(x, 5, 6));
+        expect(Math.abs(db(rms(x, seconds - 0.15, seconds - 0.1)) - middle)).toBeLessThan(0.7);
+        expect(Math.abs(db(rms(x, 0.01, 0.04)) - middle)).toBeLessThan(0.7);
+      }
+    });
+    it("leaves a file alone that is not whole bars at its bpm", async () => {
+      const out = await buildMusicBed({ samples: beats(), loopable: true, bpm: 97, length: Math.round(SR * 23.4), sr: SR, loopFormat: true, stretch: async (c) => [...c] });
+      expect(out.tempo).toBe(1);
+    });
+  });
   it("a non-looping format plays from the start and fades out at the end", async () => {
     const out = await buildMusicBed({ samples: bed(), loopable: true, length: SR * 20, sr: SR, loopFormat: false });
     expect(out.samples[0]).toBe(bed()[0]);
     expect(db(rms(out.samples, 19.95, 20))).toBeLessThan(db(rms(out.samples, 9, 10)) - 20);
+  });
+  it("repeats a seamless loop exactly on time, without eating into each pass", async () => {
+    const out = await buildMusicBed({ samples: bed(), loopable: true, length: SR * 40, sr: SR, loopFormat: false });
+    const P = bed().length;
+    expect(out.samples[3 * P + 1234]).toBe(bed()[1234]);
+  });
+  it.skipIf(!hasFfmpeg)("stretches both channels together, so they stay in step", async () => {
+    const samples = bed();
+    const out = await buildMusicBed({ samples, side: samples.map((v) => v / 2), loopable: true, length: SR * 20, sr: SR, loopFormat: true, stretch: timeStretch });
+    for (const i of [SR, 7 * SR, 19 * SR]) expect(out.side![i]!).toBeCloseTo(out.samples[i]! / 2, 2);
   });
   it("joins copies of a bed that does not loop with a crossfade, and still ends exactly on length", async () => {
     const short = sine(300, 4, 0.3);
@@ -201,8 +261,8 @@ describe("mixVariant", () => {
   it("in a loop format the music is at frame 0's level at the loop point; otherwise it fades out", async () => {
     const { input } = setup({ sfx: [] }, false);
     const looped = (await mixVariant(input("A"))).samples;
-    const end = db(rms(looped, 14.95, 15));
-    const start = db(rms(looped, 0, 0.05));
+    const end = db(rms(looped, 14.99, 15));
+    const start = db(rms(looped, 0, 0.01));
     expect(Math.abs(end - start)).toBeLessThan(1);
     const faded = (await mixVariant(input("A", { loopFormat: false }))).samples;
     expect(db(rms(faded, 14.95, 15))).toBeLessThan(db(rms(faded, 9, 10)) - 20);
@@ -234,10 +294,8 @@ describe("mixVariant", () => {
     const sfx = [{ id: "stamp-thud", at: 5, gainDb: -6, part: "body" as const }];
     const silent = { track, samples: new Float32Array(SR) };
     const onlySfx = (await mixVariant({ ...setup({ sfx, captions: [] }, false).input("A"), music: silent })).samples;
-    const lufs = measureLufs(onlySfx.slice(Math.round(7.9 * SR), Math.round(8.6 * SR)));
-    // The clip is measured as a 0.4 s burst, like the mixer does, so it should sit at -16 - 6 = -22.
-    expect(lufs).toBeGreaterThan(-23.5);
-    expect(lufs).toBeLessThan(-20.5);
+    // Its loudest 100 ms is as far above -22 (-16 - 6) as a typical effect's loudest is above its average.
+    expect(Math.abs(loudestLufs(onlySfx) - (-16 - 6 + 3.5))).toBeLessThan(1);
   });
 
   it("never clips: a spiky effect cannot push the mix over the ceiling", async () => {
@@ -246,8 +304,42 @@ describe("mixVariant", () => {
     for (let i = 1000; i < spike.length; i++) spike[i] = 0.001 * Math.sin(i);
     const sfx = [{ id: "stamp-thud", at: 4, gainDb: -6, part: "body" as const }];
     const { input } = setup({ sfx });
-    const { stats } = await mixVariant({ ...input("A"), sfx: new Map([["stamp-thud", spike]]) });
-    expect(stats.peak).toBeLessThanOrEqual(0.98 + 1e-6);
+    const { letter: _l, voiceGainDb: _g, ...base } = input("A");
+    const all = await mixAll({ ...base, sfx: new Map([["stamp-thud", spike]]) });
+    expect(all.A!.stats.peak).toBeLessThanOrEqual(dbToGain(-1) + 1e-3);
+    // Only that moment is turned down: the voice two seconds away is as loud as without the spike.
+    const { letter: _l2, voiceGainDb: _g2, ...calm } = setup({ sfx: [] }).input("A");
+    const without = await mixAll(calm);
+    expect(db(rms(all.A!.samples, 9, 10)) - db(rms(without.A!.samples, 9, 10))).toBeCloseTo(0, 0);
+  });
+
+  it("lands the loudest moment of a swell on the beat it was placed at, not its first sample", async () => {
+    const swell = Float32Array.from({ length: SR }, (_, i) => 0.5 * (i / SR) ** 2 * Math.sin((2 * Math.PI * 600 * i) / SR));
+    const sfx = [{ id: "whoosh", at: 4, gainDb: -6, part: "body" as const }];
+    const { input } = setup({ sfx, captions: [] }, false);
+    const { samples } = await mixVariant({ ...input("A"), sfx: new Map([["whoosh", swell]]), music: { track, samples: new Float32Array(SR) } });
+    const last = samples.reduce((end, v, i) => (Math.abs(v) > 1e-4 ? i : end), 0) / SR;
+    expect(last).toBeGreaterThan(3 + 4);
+    expect(last).toBeLessThan(3 + 4 + 0.12); // hook (3 s) + 4 s: it ends there instead of starting there
+  });
+
+  it("keeps the width of stereo music, and its mono version is the mono mix", async () => {
+    const { input } = setup({ sfx: [] });
+    const wide = { track, samples: bed(), side: bed().map((v) => v * 0.5) };
+    const mono = await mixVariant(input("A"));
+    const stereo = await mixVariant(input("A", { music: wide }));
+    expect(rms(mono.side, 0, 15)).toBe(0);
+    expect(rms(stereo.side, 5, 10)).toBeGreaterThan(0);
+    expect(stereo.samples).toEqual(mono.samples);
+  });
+
+  it("mixAll masters every variant to -14 LUFS", async () => {
+    const { input } = setup();
+    const { letter: _l, voiceGainDb: _g, ...base } = input("A");
+    for (const mix of Object.values(await mixAll(base))) {
+      expect(mix.stats.lufs).toBeGreaterThan(-15);
+      expect(mix.stats.lufs).toBeLessThan(-13);
+    }
   });
 
   it("fails clearly when an effect was not loaded", async () => {

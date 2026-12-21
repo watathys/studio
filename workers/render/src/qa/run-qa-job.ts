@@ -2,9 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { videoPath, type HookLetter, type QaFlag, type QaJobPayload, type QaJobResult } from "@lore/shared";
 import { assembleVideo } from "../render/assemble";
-import { decodeAudioOf, grayFrames, probeVideo } from "../render/media";
+import { grayFrames, probeVideo } from "../render/media";
 import { produceClips, rowsOf, type RenderDeps } from "../render/produce";
 import { buildSession, type Session, type Unit } from "../render/session";
+import { decodeToStereo48k } from "../voice/audio/ffmpeg";
 import { checkAudio } from "./audio";
 import { scanFrames } from "./frames";
 
@@ -99,7 +100,7 @@ export async function runQaJob(payload: QaJobPayload, projectId: string, deps: R
     const info = await probeVideo(file);
     const flags: QaFlag[] = [];
     if (info.frames !== session.plans[hook]!.reduce((n, c) => n + c.frames, 0)) flags.push({ check: "length", message: `the video has ${info.frames} frames` });
-    flags.push(...checkAudio(info.audio ? await decodeAudioOf(file) : new Float32Array(0), info.frames / info.fps));
+    flags.push(...checkAudio(info.audio ? await decodeToStereo48k(file) : null, info.frames / info.fps));
     if (silentMix && !flags.some((f) => f.check === "audio")) flags.push({ check: "audio", message: "the video has no mix" });
     if (flags.length) videos[hook] = flags;
     await fs.rm(file, { force: true });

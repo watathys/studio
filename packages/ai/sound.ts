@@ -4,3 +4,4 @@ export { generateSfx, generatedId, normalizeDescription, GENERATED_SOURCE, type 
 export { planSound, checkSound, isLoopFormat, type SoundProject, type PlanSoundOptions, type PlanSoundResult } from "./src/sound/plan-sound";
 export { punchLineWindows, type PunchWindow } from "./src/sound/punch-lines";
 export { SOUND_RULES } from "./src/sound/rules";
+export { findCc0Sounds, getCc0Sound, downloadCc0Sound, openverseToken, OpenverseError, type Cc0Sound } from "./src/clients/openverse";

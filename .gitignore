@@ -18,6 +18,9 @@ next-env.d.ts
 out/
 .renders/
 
+# earshot and sfxwright (workers/render/sound-kit/setup.sh)
+.sound-tools/
+
 # Local-only sample preview clips (see apps/web/scripts/dev-seed.mts)
 apps/web/public/dev-previews/
 

@@ -67,11 +67,41 @@ Flags and the matching environment variables (flags win):
    black, white, flat, frozen (12 identical frames in a row) and tiled-texture frames, plus single or double glitch
    frames that differ from both neighbours, and checks the first three frames of each hook. It redraws flagged clips
    (dropping them from the cache, up to 2 rounds) and joins the affected videos again. Then it checks each video's
-   loudness (−16 LUFS ± 3), clipping, silent gaps (0.3 s or more below −45 dB), the first 150 ms (the first word is
+   loudness (−14 LUFS ± 3), true peak, silent gaps (0.3 s or more below −45 dB), the first 150 ms (the first word is
    on frame 0) and audio length against the picture.
 
 Bump `RENDERER_VERSION` in `packages/renderer/src/version.ts` whenever you change how shots look; old clips are then
 drawn again instead of reused.
+
+## Sound library
+
+The sound step picks from a library (tables `sfx_assets` and `music_tracks`, bucket `sound`). With no music in it the
+step is skipped and videos come out silent, so fill it first. `sound-kit/kit.json` lists every sound and where it
+comes from. Nothing in it needs a credit:
+
+| `from` | What it is | Licence |
+| --- | --- | --- |
+| `earshot:<name>` | [earshot](https://github.com/Leonxlnx/earshot): makes the sound on your Mac | output is free to use |
+| `sfxwright:<recipe>` | [sfxwright](https://github.com/m4bwav/sfxwright): synth sounds; also tidies and checks every file | MIT tool, output is yours |
+| `openverse:<id>` | A real recording from Freesound, found through [Openverse](https://api.openverse.org/v1/) | CC0 only |
+
+```sh
+pnpm sound:tools                  # once: earshot, sfxwright and the listening model (about 2.5 GB)
+pnpm sound:find "heavy door slam" # search Freesound for CC0 sounds; prints the id for kit.json
+pnpm sound:kit                    # make every sound in kit.json, check it, write report.json (about 5 min)
+pnpm sound:seed sfx   workers/render/.renders/sound-kit/sfx
+pnpm sound:seed music workers/render/.renders/sound-kit/music
+```
+
+- `pnpm sound:kit` starts with an empty folder. `pnpm sound:kit <id> <id>` makes only those sounds and keeps the rest.
+- Openverse allows 10 searches a day without a key. A free key (`OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET` in
+  `.env.local`) raises that to 10,000 requests a day. The client (`packages/ai/src/clients/openverse.ts`) refuses anything that is not Freesound
+  and CC0. The files are Freesound's 128 kbps previews; the originals need a Freesound login.
+- For a Freesound recording in `kit.json`, `dur` cuts it to that many seconds with a fade, and `mono` uses one channel
+  (for recordings that go thin on a phone speaker). Skip uploads that are clearly someone else's work, such as a film
+  studio's logo sound: a CC0 label from the wrong person is worth nothing.
+- The mixer lines up the loudest moment of an effect with its `at`, keeps the stereo of music and effects, and masters
+  every variant to −14 LUFS with the true peak under −1 dBTP.
 
 ## Docker
 

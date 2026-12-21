@@ -35,6 +35,39 @@ export type SfxLicense = z.infer<typeof SfxLicenseSchema>;
 export type SfxAsset = z.infer<typeof SfxAssetRowSchema>;
 export type MusicTrack = z.infer<typeof MusicTrackRowSchema>;
 
+/** Where a library sound comes from: `earshot:<design>`, `sfxwright:<recipe>` or `openverse:<id>` (Freesound, CC0 only). */
+const KitOriginSchema = z
+  .string()
+  .regex(/^(earshot:[a-z0-9_]+\/[a-z0-9_]+|sfxwright:[a-z]+|openverse:[0-9a-f-]{36})$/, 'use "earshot:<design>", "sfxwright:<recipe>" or "openverse:<id>"');
+
+/** How to make it. Which ones apply depends on the tool. */
+const KitOptionsSchema = z.object({
+  from: KitOriginSchema,
+  dur: z.number().positive().max(120).optional(),
+  seed: z.number().int().min(0).optional(),
+  /** earshot: how many times a person does it (footsteps, key presses). */
+  events: z.number().int().min(1).max(40).optional(),
+  pitch: z.string().optional(),
+  voice: z.string().optional(),
+  energy: z.number().min(-1).max(1).optional(),
+  motion: z.number().min(-1).max(1).optional(),
+  lufs: z.number().max(0).optional(),
+  /** earshot: for a sound whose two channels cancel out on a phone's one speaker. */
+  mono: z.boolean().optional(),
+  /** sfxwright: the recipe's own parameters. */
+  params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+
+/** workers/render/sound-kit/kit.json: the sound library as a list that `pnpm sound:kit` can make again. */
+export const SoundKitSchema = z.object({
+  sfx: z.array(KitOptionsSchema.extend({ id: CatalogIdSchema, name: z.string().min(1).max(200), tags: z.array(z.string().min(1)) }).strict()),
+  music: z.array(KitOptionsSchema.extend({ id: CatalogIdSchema, mood: z.string().min(1).max(60), bpm: z.number().int().min(40).max(240) }).strict()),
+}).strict();
+
+export type SoundKit = z.infer<typeof SoundKitSchema>;
+export type KitSfx = SoundKit["sfx"][number];
+export type KitMusic = SoundKit["music"][number];
+
 /** The mix numbers from the master-animator skill (Mix section). Used by planSound and the mixer. */
 export const MIX = {
   sampleRate: 48_000,
@@ -54,8 +87,12 @@ export const MIX = {
   sfxDb: -6,
   /** A soft chord may stand in for a sting on a punch line, never louder than this. */
   chordMaxDb: -9,
-  /** Loudness the voice is set to (LUFS-style, BS.1770 K-weighted). */
+  /** Loudness the voice is set to while balancing (one channel, BS.1770 K-weighted). */
   voiceLufs: -16,
+  /** The finished stereo mix: what YouTube, Instagram and TikTok turn videos to, so they leave ours alone. */
+  masterLufs: -14,
+  /** The finished mix's true peak never goes above this (dBTP). Leaves room for the video's AAC encode. */
+  truePeakDb: -1,
 } as const;
 
 /** Where the five finished mixes of one shot list version live inside the `renders` bucket. */

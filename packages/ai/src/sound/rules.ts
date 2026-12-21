@@ -8,7 +8,7 @@ Call submit_sound with {"music": {...}, "sfx": [...]}. Data only, never code.
 
 ## Sound effects
 - A sound effect belongs to something you can SEE happen in a shot: a door opening gets a door chime, a stamp landing on a sign that reads DENIED gets a stamp thud. Read each shot's cast actions, props and on-screen text for those events.
-- Give each effect the shot it is in ("shotId") and the second it happens ("at", seconds from the start of that shot's part, inside the shot). Land it on the moment of the event, not on the start of the shot.
+- Give each effect the shot it is in ("shotId") and the second it happens ("at", seconds from the start of that shot's part, inside the shot). Land it on the moment of the event, not on the start of the shot. "at" is when the sound is at its loudest: a whoosh peaks at "at" and starts before it, so give the moment the door shuts, the page lands or the text arrives.
 - Prefer a library sound (its "id"). When nothing in the library fits, ask for a new one with "generate": a plain description of the sound itself ("heavy rubber stamp thud on a wooden desk"), no music, no voices.
 - Fewer is better. Skip ambience, footsteps and anything nobody would miss. Never two effects on the same moment unless they are different things. About one effect every 2-3 seconds at the most.
 - Each hook is seen alone before the body, so an event in a hook gets its own effect in that hook; the body's effects are shared by every hook.

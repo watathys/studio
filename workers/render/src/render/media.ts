@@ -126,11 +126,3 @@ export async function* grayFrames(file: string, size = { width: THUMB_W, height:
     proc.kill();
   }
 }
-
-/** The audio of a media file as 48 kHz mono samples. Empty when there is no audio stream. */
-export async function decodeAudioOf(file: string): Promise<Float32Array> {
-  const { stdout } = await run(FFMPEG, ["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", "48000", "-f", "f32le", "pipe:1"]);
-  const out = new Float32Array(stdout.byteLength / 4);
-  new Uint8Array(out.buffer).set(stdout.subarray(0, out.length * 4));
-  return out;
-}

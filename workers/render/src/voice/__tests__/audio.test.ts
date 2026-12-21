@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { firstVoicedFrame, frameLevels } from "../audio/analyze";
 import { SAMPLE_RATE as SR } from "../audio/constants";
 import { applyCuts, remapTime } from "../audio/cuts";
-import { decodeToMono48k, encodeWav16 } from "../audio/ffmpeg";
+import { decodeToMono48k, decodeToStereo48k, encodeStereoWav16, encodeWav16 } from "../audio/ffmpeg";
 import { clampGainDb, levelSentences, median } from "../audio/level";
 import { processPart } from "../audio/process-part";
 
@@ -182,5 +182,32 @@ describe("encodeWav16", () => {
     expect(wav.readUInt16LE(22)).toBe(1);
     expect(wav.readUInt32LE(40)).toBe(960);
     expect(wav.length).toBe(44 + 960);
+  });
+});
+
+describe.skipIf(!hasFfmpeg)("stereo", () => {
+  const tone = (hz: number) => Float32Array.from({ length: 4800 }, (_, i) => 0.3 * Math.sin((2 * Math.PI * hz * i) / 48_000));
+
+  it("keeps mid and side through a WAV, and the mono version is the mid", async () => {
+    const clip = { mid: tone(400), side: tone(900) };
+    const wav = new Uint8Array(encodeStereoWav16(clip));
+    const back = await decodeToStereo48k(wav);
+    const mono = await decodeToMono48k(wav);
+    for (const i of [100, 2000, 4700]) {
+      expect(back.mid[i]!).toBeCloseTo(clip.mid[i]!, 3);
+      expect(back.side[i]!).toBeCloseTo(clip.side[i]!, 3);
+      expect(mono[i]!).toBeCloseTo(clip.mid[i]!, 3);
+    }
+  });
+  it("is not misled by a title with the word data in it", async () => {
+    const titled = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-metadata", "title=big data rain", "-c:a", "flac", "-f", "flac", "pipe:1"], { input: encodeWav16(tone(400)) }).stdout;
+    const back = await decodeToStereo48k(new Uint8Array(titled));
+    expect(back.mid.length).toBe(tone(400).length);
+    expect(back.mid[2000]!).toBeCloseTo(tone(400)[2000]!, 3);
+  });
+  it("reads a mono file at the same level, with a silent side", async () => {
+    const back = await decodeToStereo48k(new Uint8Array(encodeWav16(tone(400))));
+    expect(back.mid[2000]!).toBeCloseTo(tone(400)[2000]!, 3);
+    expect(back.side.every((v) => v === 0)).toBe(true);
   });
 });

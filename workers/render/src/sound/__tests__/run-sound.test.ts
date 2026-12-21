@@ -69,6 +69,7 @@ describe("runMix", () => {
       const bytes = uploaded.get(result.paths[l]!)!;
       const header = Buffer.from(bytes);
       expect(header.toString("ascii", 0, 4)).toBe("RIFF");
+      expect(header.readUInt16LE(22)).toBe(2);
       expect(header.readUInt32LE(24)).toBe(48_000);
       const samples = await decodeToMono48k(bytes);
       expect(samples.length).toBe((90 + 360) * 1600);

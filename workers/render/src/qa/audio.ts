@@ -1,9 +1,11 @@
 import type { QaFlag } from "@lore/shared";
 import { MIX } from "@lore/shared";
-import { measureLufs, peakOf, SILENT_LUFS } from "../sound/loudness";
+import { measureStereoLufs, SILENT_LUFS } from "../sound/loudness";
+import { truePeakOf } from "../sound/master";
+import type { StereoClip } from "../voice/audio/ffmpeg";
 
-/** The voice is set to -16 LUFS and the music sits 13-15 LU under it, so the whole mix lands close to the voice. */
-export const LOUDNESS = { min: MIX.voiceLufs - 3, max: MIX.voiceLufs + 3, peak: 1 } as const;
+/** The mix is mastered to MIX.masterLufs; the limiter can leave it a little under. */
+export const LOUDNESS = { min: MIX.masterLufs - 3, max: MIX.masterLufs + 3, peak: 1 } as const;
 /** The audio and the picture may differ by this much (AAC adds a few ms of padding). */
 export const LENGTH_TOLERANCE_S = 0.12;
 /** The first word is on frame 0: the first 150 ms must not be silent. */
@@ -31,17 +33,18 @@ export function findSilences(samples: Float32Array): [number, number][] {
   return out;
 }
 
-/** Whole-video audio checks: loudness, clipping, silence at the start, and length against the picture. */
-export function checkAudio(samples: Float32Array, videoDurationS: number, opts: { silentOk?: boolean } = {}): QaFlag[] {
-  if (samples.length === 0) {
+/** Whole-video audio checks: loudness, clipping, silence at the start, and length against the picture. Null: no audio. */
+export function checkAudio(clip: StereoClip | null, videoDurationS: number, opts: { silentOk?: boolean } = {}): QaFlag[] {
+  if (!clip || clip.mid.length === 0) {
     return opts.silentOk ? [] : [{ check: "audio", message: "the video has no audio" }];
   }
   const flags: QaFlag[] = [];
 
-  const peak = peakOf(samples);
+  const samples = clip.mid;
+  const peak = truePeakOf(clip);
   if (peak >= LOUDNESS.peak) flags.push({ check: "loudness", message: `the audio clips (peak ${peak.toFixed(3)})` });
 
-  const lufs = measureLufs(samples);
+  const lufs = measureStereoLufs(samples, clip.side);
   if (lufs <= SILENT_LUFS) flags.push({ check: "audio", message: "the audio is silent" });
   else if (lufs < LOUDNESS.min || lufs > LOUDNESS.max) {
     flags.push({ check: "loudness", message: `loudness is ${lufs.toFixed(1)} LUFS, expected ${LOUDNESS.min} to ${LOUDNESS.max}` });

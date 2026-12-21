@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { checkAudio, findSilences } from "../audio";
+import { checkAudio as checkClip, findSilences } from "../audio";
+
+/** The same sound on both speakers. */
+const checkAudio = (mid: Float32Array, ...rest: [number, { silentOk?: boolean }?]) => checkClip({ mid, side: new Float32Array(mid.length) }, ...rest);
 
 const sine = (seconds: number, amp: number, lead = 0) => {
   const x = new Float32Array(Math.round(seconds * 48_000));
@@ -9,7 +12,7 @@ const sine = (seconds: number, amp: number, lead = 0) => {
 
 describe("checkAudio", () => {
   it("passes a mix at the right level, starting on frame 0, as long as the picture", () => {
-    expect(checkAudio(sine(5, 0.25), 5)).toEqual([]);
+    expect(checkAudio(sine(5, 0.2), 5)).toEqual([]);
   });
 
   it("flags audio that is too quiet or too loud", () => {
@@ -18,9 +21,17 @@ describe("checkAudio", () => {
   });
 
   it("flags clipping", () => {
-    const x = sine(5, 0.25);
+    const x = sine(5, 0.2);
     x[1000] = 1;
     expect(checkAudio(x, 5).map((f) => f.message).join()).toContain("clips");
+  });
+
+  it("hears a peak on one side only, and allows a video with no audio stream to be silent", () => {
+    const mid = sine(5, 0.2);
+    const side = new Float32Array(mid.length);
+    side[1000] = 1;
+    expect(checkClip({ mid, side }, 5).map((f) => f.message).join()).toContain("clips");
+    expect(checkClip(null, 5, { silentOk: true })).toEqual([]);
   });
 
   it("flags silence at the start (the first word must start on frame 0)", () => {
@@ -42,7 +53,7 @@ describe("checkAudio", () => {
 
 describe("findSilences (short_qa.py silencedetect)", () => {
   it("finds dropouts of 0.3 s or more below -45 dB", () => {
-    const x = sine(5, 0.25);
+    const x = sine(5, 0.2);
     x.fill(0, 48_000 * 2, 48_000 * 2.5);
     x.fill(0, 48_000 * 4, 48_000 * 4.1); // too short to count
     const found = findSilences(x);
