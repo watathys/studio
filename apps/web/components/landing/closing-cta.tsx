@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
 import { SourceBox } from "@/components/landing/source-box";
 
-const LINE = "Your changelog, on camera, every week.".split(" ");
+const LINE = "Make the video you would stop scrolling for.".split(" ");
 
 function Word({ word, i, progress }: { word: string; i: number; progress: MotionValue<number> }) {
   const start = i / LINE.length;
@@ -46,7 +46,7 @@ export function ClosingCta() {
             </span>
           </h2>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/65">
-            Paste the repo. Your first video lands in your queue and waits there until you say so.
+            Paste your website. Your first video waits for you to watch it, and nothing posts until you say so.
           </p>
           <div className="mt-10 [&_p]:text-white/55">
             <SourceBox />

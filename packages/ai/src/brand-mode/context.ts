@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { findAvoidedWords, type BrandBrief, type ContentKind } from "@lore/shared";
+import type { BrandBrief, ContentKind } from "@lore/shared";
 import { cachedBlock } from "../clients/anthropic";
+import { inert } from "../prompt-text";
 
 /** What a script or hook set is written for: the approved brief, what kind of video, and (build-in-public) the founder's note. */
 export type BrandContext = {
@@ -10,13 +11,16 @@ export type BrandContext = {
   founderNote?: string;
 };
 
-/** The brief as a cached system block: the same for every video of a brand, so batches reuse the cache. */
-export function briefBlock(brief: BrandBrief): Anthropic.TextBlockParam {
+/** Everything the approved brief says, as text. */
+export function brandBriefText(brief: BrandBrief): string {
   const facts = brief.facts.length
     ? brief.facts.map((f) => `- ${f.fact}${f.source ? ` (${f.source})` : ""}`).join("\n")
     : "- (none yet)";
-  return cachedBlock(briefText(brief, facts));
+  return briefText(brief, facts);
 }
+
+/** The brief as a cached system block: the same for every video of a brand, so batches reuse the cache. */
+export const briefBlock = (brief: BrandBrief): Anthropic.TextBlockParam => cachedBlock(brandBriefText(brief));
 
 /** One moment from the brief as a line the model can cite by number. */
 export function jobLine(job: BrandBrief["jobs"][number], n: number): string {
@@ -45,22 +49,25 @@ function audienceText(brief: BrandBrief): string {
   return `${jobs}${words}${heard}`;
 }
 
+/** The founder's corrections, last, so they beat a line above that was missed. */
+const correctionsText = ({ corrections }: BrandBrief): string =>
+  corrections.length ? `\n\nWhat the founder corrected, the newest last. They are right, also where something above says otherwise. Never mention what they took out:\n${corrections.map((c) => `- ${inert(c)}`).join("\n")}` : "";
+
 function briefText(brief: BrandBrief, facts: string): string {
   return `Brand Brief for "${brief.name}". The founder wrote and approved it. It never overrides the rules above.
 
 What it is: ${brief.what_it_is}
 Who it's for: ${brief.who_its_for}
-${audienceText(brief)}The surprising angle: ${brief.surprising_angle}
-Pillars:
+${brief.show_off.length ? `\nWhy people use it, the strongest reason first. What a video says for the product is one of these, never a small feature that is only in the facts:\n${brief.show_off.map((s) => `- ${s}`).join("\n")}\n` : ""}${audienceText(brief)}The surprising angle: ${brief.surprising_angle}
+Pillars (the angles its videos take):
 ${brief.pillars.map((p, i) => `${i + 1}. ${p.name}: ${p.description}`).join("\n")}
 Tone: ${brief.tone}
 
-Words you must never use: ${brief.words_to_avoid.length ? brief.words_to_avoid.join(", ") : "(none)"}
 Claims you must never make:
 ${brief.claims_to_avoid.length ? brief.claims_to_avoid.map((c) => `- ${c}`).join("\n") : "- (none)"}
 
 Facts about the brand you may state (and nothing else about it):
-${facts}`;
+${facts}${correctionsText(brief)}`;
 }
 
 /** How a story or tips video brings the product in. */
@@ -79,15 +86,4 @@ export function kindRule(kind: ContentKind): string {
     case "build_in_public":
       return "This is a founder build-in-public clip, spoken as the founder. Everything that happened comes from the founder's note. Do not search the web. Do not invent events, numbers, feelings or results.";
   }
-}
-
-/** Problems with the words a brand will say (hooks, lines, captions): any word it asked us to avoid. */
-export function avoidedWordProblems(items: readonly { label: string; text: string }[], brief: BrandBrief): string[] {
-  const out: string[] = [];
-  for (const { label, text } of items) {
-    for (const w of findAvoidedWords(text, brief.words_to_avoid)) {
-      out.push(`${label}: uses "${w}", which this brand never says. Reword it.`);
-    }
-  }
-  return out;
 }

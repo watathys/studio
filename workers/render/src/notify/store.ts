@@ -12,7 +12,9 @@ export function supabaseNotifyStore(db: SupabaseClient<Database>): NotifyStore {
       const { data, error } = await db.from("projects").select("title, created_by").eq("id", projectId).maybeSingle();
       if (error) fail("load project", error);
       if (!data) throw new Error(`project ${projectId} not found`);
-      return { title: data.title, createdBy: data.created_by };
+      const { data: item, error: itemError } = await db.from("brand_items").select("id, brand_id").eq("project_id", projectId).maybeSingle();
+      if (itemError) fail("look up the brand", itemError);
+      return { title: data.title, createdBy: data.created_by, ...(item ? { brandItem: { brandId: item.brand_id, itemId: item.id } } : {}) };
     },
     async emailOf(profileId) {
       const { data, error } = await db.auth.admin.getUserById(profileId);

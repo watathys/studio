@@ -14,14 +14,15 @@ import * as THREE from 'three';
 import { boxUVs, canvasTexture, paint, planeUVs } from '../engine/paint';
 import { rng } from '../engine/util';
 import { textBoard, type BoardKind, type SignBoard } from './board';
-import { PLACE_X, type PlaceId } from '../sets';
+import { PLACE_X, type MadeId, type PlaceId, type SetDef } from '../sets';
+import { madePlace } from './made';
 
 const R = rng(2014);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-export type Place = PlaceId;
-export const ORIGIN: Record<Place, THREE.Vector3> = Object.fromEntries((Object.keys(PLACE_X) as Place[]).map((p) => [p, V(PLACE_X[p], 0, 0)])) as Record<Place, THREE.Vector3>;
-export const O = (p: Place, x: number, y: number, z: number) => ORIGIN[p].clone().add(V(x, y, z));
+export type Place = PlaceId | MadeId;
+export const ORIGIN: Record<PlaceId, THREE.Vector3> = Object.fromEntries((Object.keys(PLACE_X) as PlaceId[]).map((p) => [p, V(PLACE_X[p], 0, 0)])) as Record<PlaceId, THREE.Vector3>;
+export const O = (p: PlaceId, x: number, y: number, z: number) => ORIGIN[p].clone().add(V(x, y, z));
 
 // ---------------------------------------------------------------- spots the shots use
 export const SPOT = {
@@ -474,7 +475,7 @@ export interface World {
 /** The board each place writes a shot's sign on, for the style guide. */
 export const BOARD_OF: Partial<Record<Place, BoardKind>> = { tire: 'slate', street: 'slate', attic: 'white', apt: 'poster', vc: 'screen', stage: 'screen', hq: 'letters' };
 
-const BUILD: Record<Place, (ctx: Ctx) => SignBoard | null> = {
+const BUILD: Record<PlaceId, (ctx: Ctx) => SignBoard | null> = {
   tire: tireShop,
   street,
   attic,
@@ -486,7 +487,7 @@ const BUILD: Record<Place, (ctx: Ctx) => SignBoard | null> = {
 };
 
 /** Builds the places in `only` (all of them when it is empty) into the scene. */
-export function buildWorld(scene: THREE.Scene, only: ReadonlySet<Place> = new Set()): World {
+export function buildWorld(scene: THREE.Scene, only: ReadonlySet<Place> = new Set(), made: readonly SetDef[] = []): World {
   const root = new THREE.Group();
   scene.add(root);
   const lights: World['lights'] = [];
@@ -506,18 +507,22 @@ export function buildWorld(scene: THREE.Scene, only: ReadonlySet<Place> = new Se
   };
   const ctx: Ctx = { root, light, glow, windows, shafts: shaftList };
   const boards: World['boards'] = {};
-  for (const place of Object.keys(BUILD) as Place[]) {
+  for (const place of Object.keys(BUILD) as PlaceId[]) {
     if (only.size && !only.has(place)) continue;
     const b = BUILD[place](ctx);
     if (b) boards[place] = b;
+  }
+  for (const s of made) {
+    const b = madePlace(ctx, s, windowTex);
+    if (b) boards[s.place] = b;
   }
   return { lights, glows, windows, shafts: shaftList, boards };
 }
 
 type LightFn = (place: Place, color: string, base: number, p: THREE.Vector3, dist?: number) => THREE.PointLight;
 type GlowFn = (place: Place, mat: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial, base: number) => THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
-interface Ctx { root: THREE.Object3D; light: LightFn; glow: GlowFn; windows: World['windows']; shafts: World['shafts'] }
-function group(ctx: Ctx, p: Place) {
+export interface Ctx { root: THREE.Object3D; light: LightFn; glow: GlowFn; windows: World['windows']; shafts: World['shafts'] }
+function group(ctx: Ctx, p: PlaceId) {
   const g = new THREE.Group();
   g.position.copy(ORIGIN[p]);
   ctx.root.add(g);

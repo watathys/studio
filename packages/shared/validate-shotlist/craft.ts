@@ -1,4 +1,5 @@
 import type { Shot } from "../schemas/shotlist/shotlist";
+import { PACE_RULES, type Pace } from "../pace";
 import type { StyleCatalog } from "../schemas/stylepack";
 import { consecutivePairs } from "./helpers";
 import type { PartShots, ShotListError } from "./types";
@@ -13,14 +14,12 @@ export const MAX_BIG_MOMENTS = 1;
 export const density = (s: Shot): number =>
   s.cast.length + (s.crowd ? 2 : 0) + (s.props?.length ?? 0) + s.cast.filter((c) => c.holds).length;
 
-/** Wide and medium frames need 3, close frames 2. Inserts (a hero object) are exempt. */
-export const MIN_DENSITY: Record<Shot["camera"]["framing"], number> = { wide: 3, medium: 3, close: 2, insert: 0 };
-
 const isFlatLight = (id: string) => /(^|[-_])(noon|midday|flat)([-_]|$)/.test(id);
 const isClose = (s: Shot) => s.camera.framing === "close" || s.camera.framing === "insert";
 
 /** Rules about how a shot is built, from the skill's draft notes: density, light, cast, camera, transitions. */
-export function checkCraft(shots: Shot[], parts: PartShots, catalog: StyleCatalog): ShotListError[] {
+export function checkCraft(shots: Shot[], parts: PartShots, catalog: StyleCatalog, pace: Pace = "lively"): ShotListError[] {
+  const { minDensity } = PACE_RULES[pace];
   const errors: ShotListError[] = [];
 
   for (const s of shots) {
@@ -32,7 +31,7 @@ export function checkCraft(shots: Shot[], parts: PartShots, catalog: StyleCatalo
       });
     }
 
-    const need = MIN_DENSITY[s.camera.framing];
+    const need = minDensity[s.camera.framing];
     if (density(s) < need) {
       errors.push({
         rule: "empty-frame",

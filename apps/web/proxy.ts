@@ -3,12 +3,12 @@ import { updateSession, redirectWithCookies } from "@/lib/supabase/proxy";
 
 // Next.js 16 renamed `middleware` to `proxy`. Same job: runs before routes.
 export async function proxy(request: NextRequest) {
-  const { response, user } = await updateSession(request);
+  const { response, isSignedIn } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
 
   // /creators itself is the public landing page; everything under it needs a signed-in user.
   const isProtected = pathname === "/app" || pathname.startsWith("/app/") || pathname.startsWith("/creators/");
-  if (isProtected && !user) {
+  if (isProtected && !isSignedIn) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
@@ -16,7 +16,7 @@ export async function proxy(request: NextRequest) {
     return redirectWithCookies(url, response);
   }
 
-  if (pathname === "/login" && user) {
+  if (pathname === "/login" && isSignedIn) {
     return redirectWithCookies(new URL("/app", request.url), response);
   }
 

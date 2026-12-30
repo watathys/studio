@@ -1,4 +1,4 @@
-import type { QaFlag } from "@lore/shared";
+import { FPS, type QaFlag } from "@lore/shared";
 
 /**
  * Frame checks, ported from the reference engine's glitch_scan and short_qa ideas and working on small grey frames
@@ -166,6 +166,8 @@ function tileDiff(frame: Uint8Array, w: number, tw: number, th: number, ox: numb
 export type ScanOptions = {
   /** The clip starts the video (the first shot of a hook): its first three frames must be good and visible at once. */
   first?: boolean;
+  /** Pictures a second, when it is more than the usual 30. */
+  fps?: number;
   /** Do not look for frozen runs (a locked-off shot of a still scene may legitimately hold). */
   allowHold?: boolean;
 };
@@ -191,7 +193,7 @@ export function scanFrames(frames: Uint8Array[], opts: ScanOptions = {}): QaFlag
   if (bad.tiled.length) flags.push({ check: "tiled", message: `${bad.tiled.length} tiled-texture frame(s), ${span(bad.tiled)}` });
 
   if (!opts.allowHold) {
-    for (const run of frozenRuns(frames)) {
+    for (const run of frozenRuns(frames, Math.round((LIMITS.frozenRun * (opts.fps ?? FPS)) / FPS))) {
       flags.push({ check: "frozen", message: `frozen picture for ${run.length} frames, ${range(run.start, run.start + run.length - 1)}` });
     }
   }

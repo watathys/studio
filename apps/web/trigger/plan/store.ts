@@ -17,6 +17,7 @@ import {
 } from "@lore/shared";
 import type { ImageInput, PlanProject, PlanStore, StillSheet } from "@lore/ai";
 import type { createServiceClient } from "@lore/worker-render/voice";
+import { supabaseLibrary } from "./library";
 
 /** The service-role client, typed as the worker package builds it (one supabase-js copy for both). */
 type Db = ReturnType<typeof createServiceClient>;
@@ -238,6 +239,8 @@ export function supabasePlanStore(db: Db): PlanStore {
         ),
       );
     },
+
+    library: (projectId) => supabaseLibrary(db, projectId),
 
     async finishJob(jobId, outcome) {
       const patch =

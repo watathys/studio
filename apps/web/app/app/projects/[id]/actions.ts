@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getVoice } from "@lore/ai";
 import { VoiceJobResultSchema } from "@lore/shared";
 import { authed, failResult as fail, projectOrThrow, UserError, type ActionResult } from "@/lib/action-helpers";
+import { assertNotBrandProject } from "@/lib/brands/guard";
 import { enqueueJob } from "@/lib/jobs";
 import { loadLatestScript } from "@/lib/script/data";
 
@@ -16,6 +17,7 @@ export async function changeVoice(projectIdRaw: string, voiceIdRaw: string): Pro
   try {
     const supabase = await authed();
     const project = await projectOrThrow(supabase, projectIdRaw);
+    await assertNotBrandProject(project.id);
     // One of the listed voices, or the voice the project already uses (a library voice picked in the voice step).
     const voice = getVoice(voiceIdRaw) ?? (voiceIdRaw === project.voiceId ? { id: voiceIdRaw } : undefined);
     if (!voice) throw new UserError("Pick one of the listed voices.");
@@ -54,6 +56,7 @@ export async function replan(projectIdRaw: string): Promise<ActionResult<{ planE
   try {
     const supabase = await authed();
     const project = await projectOrThrow(supabase, projectIdRaw);
+    await assertNotBrandProject(project.id);
 
     const { data: job, error } = await supabase
       .from("jobs")

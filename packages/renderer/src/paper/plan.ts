@@ -2,16 +2,18 @@
 // along the way; the camera glides from one to the next and never cuts inside a part (hook or body). A shot depends only
 // on shots before it in its own part, because clips are rendered and cached one by one and the body is shared by all
 // hooks. Pure data: stage/film.ts draws it, and the hit map projects `paperViewAt`.
-import type { HookLetter, Shot, ShotList } from "@lore/shared";
+import { paceFor, type HookLetter, type Shot, type ShotList, type WorldPerson } from "@lore/shared";
 import type { Part } from "../flat/act";
 import { nextPose } from "../flat/act";
 import { clamp, hash, hashStr } from "../flat/geom";
 import { CROWD_BY_ID } from "../flat/props";
 import { buildTimeline, type PlacedShot } from "../timeline";
 import type { FrameView, ProxyObject, ScenePlan } from "../types";
-import { drift, FOV, glideTime, mixView, place3, type CamState, type View } from "./camera";
-import { PLACE_BY_ID, type Place } from "./places";
-import { PROP_BY_ID, type PaperProp } from "./props";
+import { drift, FOV, glideTime, mixView, place3, TEMPO, type CamState, type View } from "./camera";
+import { BED, SEATED } from "../made/stage";
+import type { Place } from "./places";
+import type { PaperProp } from "./props";
+import { placesFor, propsFor, type PropsById } from "./world";
 import { seasonOf, type SeasonId } from "./seasons";
 
 /** Metres between one place and the next; a person is this tall. */
@@ -23,7 +25,7 @@ const ALWAYS = -99; // stood there before the film began
 
 /** When a thing rises and, if it does, when it starts to fold away. Seconds on the film's clock. */
 export interface Standing { up: number; down: number | null }
-export interface PaperCast extends Standing { char: string; slot: number; x: number; z: number; /** where they were in the shot before */ x0: number; z0: number; h: number; part: Part }
+export interface PaperCast extends Standing { /** the clothes this video gives them */ wears?: WorldPerson; /** seated at the desk, or asleep in the bed */ sits?: boolean; lies?: boolean; char: string; slot: number; x: number; z: number; /** where they were in the shot before */ x0: number; z0: number; h: number; part: Part; /** what they hold, when it was drawn for this video */ held?: PaperProp }
 export interface PaperPlaced extends Standing { id: string; def: PaperProp; x: number; z: number; turn: number; seed: number }
 export interface PaperExtra extends Standing { who: number; x: number; z: number; h: number; facing: -1 | 0 | 1; seed: number }
 export interface Station { index: number; /** where its middle is in the world */ x: number; z: number; yaw: number; place: Place; seed: number }
@@ -68,29 +70,33 @@ function spread(xs: readonly number[], [lo, hi]: readonly [number, number]): num
   return out;
 }
 
-function castOf(shot: Shot, placed: PlacedShot, place: Place, heights: Readonly<Record<string, number>>, t: { a: number; b: number }, before: PaperShot | null, up: number): PaperCast[] {
+function castOf(shot: Shot, placed: PlacedShot, place: Place, things: PropsById, people: readonly WorldPerson[], heights: Readonly<Record<string, number>>, t: { a: number; b: number }, before: PaperShot | null, up: number): PaperCast[] {
   const xs = spread(shot.cast.map((c) => c.at[0] * REACH), place.x);
   const mid = xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
   const dur = t.b - t.a;
+  const how = place.made?.people;
   return shot.cast.map((c, slot) => {
-    const x = xs[slot]!;
-    const z = place.z + clamp(c.at[1], -2, 2) * 0.3;
+    const lies = how === "lie" && slot === 0;
+    const x = lies ? BED.x : xs[slot]!;
+    const z = lies ? BED.z : place.z + clamp(c.at[1], -2, 2) * (how === "sit" || how === "behind" ? 0.06 : 0.3);
+    const wears = people.find((p) => p.id === c.char);
+    const holds = c.holds ? things[c.holds] : undefined;
     const seed = hashStr(`${shot.id}${c.char}${slot}`);
     const facing = xs.length > 1 ? (x < mid ? 1 : -1) : c.pose === "point" || c.pose === "present" ? (x > 0 ? -1 : 1) : 0;
     const was = before?.cast.find((p) => p.char === c.char && p.down === null);
     const part: Part = {
       calm: true, pose: c.pose, then: nextPose(c.pose, c.face), face: c.face, facing, entrance: "there", from: x < 0 ? -1 : 1, delay: 0,
       beats: dur > 1.7 ? [{ at: dur * 0.56, do: "lean_in" }] : [], h: 560, seed,
-      ...(c.holds && PROP_BY_ID[c.holds]?.kind === "held" ? { holds: c.holds } : {}),
+      ...(!lies && holds?.kind === "held" ? { holds: holds.id } : {}),
     };
-    return { char: c.char, slot, x, z, x0: was?.x ?? x, z0: was?.z ?? z, h: TALL * need(heights[c.char], "character", c.char), part, up: was ? was.up : placed.partIndex === 0 ? ALWAYS : up + slot * 0.14, down: null };
+    return { char: c.char, ...(wears ? { wears } : {}), ...(lies ? { lies } : {}), ...(how === "sit" ? { sits: true } : {}), ...(part.holds && holds?.made ? { held: holds } : {}), slot, x, z, x0: was?.x ?? x, z0: was?.z ?? z, h: TALL * need(heights[wears?.like ?? c.char], "character", c.char), part, up: was ? was.up : placed.partIndex === 0 ? ALWAYS : up + slot * 0.14, down: null };
   });
 }
 
 const BIG: ReadonlySet<string> = new Set(["cottage", "watchtower", "young_tree", "flag"]);
-function propsOf(shot: Shot, place: Place, cast: readonly PaperCast[], before: PaperShot | null, up: number, opens: boolean): PaperPlaced[] {
+function propsOf(shot: Shot, place: Place, things: PropsById, cast: readonly PaperCast[], before: PaperShot | null, up: number, opens: boolean): PaperPlaced[] {
   return (shot.props ?? []).flatMap((p, i): PaperPlaced[] => {
-    const def = PROP_BY_ID[p.id];
+    const def = things[p.id];
     if (!def || def.kind !== "placed") return [];
     const back = place.floor ? place.floor[1] - 1.1 : -1.9;
     let x = clamp(p.at[0] * REACH, -2.5, 2.5);
@@ -142,12 +148,12 @@ function aim(shot: Shot, st: Station, cast: readonly PaperCast[], props: readonl
   const wide = at(p.aim[0] + (mid - p.aim[0]) * 0.4, p.aim[1], p.aim[2], p.span * (0.96 + 0.08 * intensity), 0.64);
   if (framing === "insert" && sign && b) return at(b.at[0], b.at[1] - 0.25, b.at[2], fit(b.w + 0.5), 0.36, st.yaw * 0.4);
   const holder = people.find((c) => c.part.holds);
-  if (framing === "insert" && holder) return at(holder.x + (holder.part.facing || 1) * 0.16, holder.h * 0.62, holder.z, 2.5, 0.42);
+  if (framing === "insert" && holder) return at(holder.x + (holder.part.facing || 1) * 0.16, (holder.h - (holder.sits ? SEATED : 0)) * 0.62, holder.z, 2.5, 0.42);
   const thing = props.find((q) => q.down === null);
   if (framing === "insert" && thing) return at(thing.x, thing.def.size[1] * 0.45, thing.z, Math.max(2.4, fit(thing.def.size[0] * 1.5)), 0.5);
   if (framing === "wide" || !people.length) return wide;
   const [lo, hi] = [Math.min(...people.map((c) => c.x)), Math.max(...people.map((c) => c.x))];
-  const tall = Math.max(...people.map((c) => c.h));
+  const tall = Math.max(...people.map((c) => (c.lies ? 1.2 : c.h - (c.sits ? SEATED : 0))));
   const close = framing !== "medium";
   const span = Math.max(close ? 3.5 : 5, fit(hi - lo + (close ? 1.25 : 1.5)));
   return at((lo + hi) / 2, tall * (close ? 0.56 : 0.46), people[0]!.z, Math.min(span, p.span), close ? 0.5 : 0.57);
@@ -161,11 +167,13 @@ function station(index: number, place: Place, hook: boolean, seed: number): Stat
 export interface PaperPeople { heights: Readonly<Record<string, number>>; extras: number }
 
 export function buildPaperPlan(people: PaperPeople, list: ShotList, hook: HookLetter): PaperPlan {
+  const [places, things] = [placesFor(list.world), propsFor(list.world)];
   const tl = buildTimeline(list, hook);
+  const tempo = TEMPO[paceFor("paper-pop-up", list.pace)];
   const shots: PaperShot[] = [];
   for (const placed of tl.shots) {
     const { shot } = placed;
-    const place = need(PLACE_BY_ID[shot.set], "set", shot.set);
+    const place = need(places[shot.set], "set", shot.set);
     const last = shots[shots.length - 1];
     const before = last && last.placed.shot.part === shot.part ? last : null;
     const stays = !!before && before.station.place.id === place.id;
@@ -174,15 +182,15 @@ export function buildPaperPlan(people: PaperPeople, list: ShotList, hook: HookLe
     const here = stays ? before : null;
     const hurry = Math.min(1, (b - a) / 2);
     const opens = !before;
-    const cast = castOf(shot, placed, place, people.heights, { a, b }, here, a + (stays ? 0.1 : 0.42 * hurry));
-    const props = propsOf(shot, place, cast, here, a + (stays ? 0.1 : 0.4 * hurry), opens);
+    const cast = castOf(shot, placed, place, things, list.world?.people ?? [], people.heights, { a, b }, here, a + (stays ? 0.1 : 0.42 * hurry));
+    const props = propsOf(shot, place, things, cast, here, a + (stays ? 0.1 : 0.4 * hurry), opens);
     const extras = extrasOf(shot, place, people.extras, cast, here, a + (stays ? 0.1 : 0.4 * hurry), opens);
     const words = (kind: string) => shot.text?.find((t) => t.kind === kind)?.words ?? null;
     const sign = words("sign") ?? here?.sign ?? null;
     const light = seasonOf(shot.light);
     const view = aim(shot, st, cast, props, sign);
-    const own = (t: number): View => drift(shot.camera.move, view, t - a, b - a, shot.camera.intensity, st.index % 2 ? -1 : 1, shot.cast.length ? 0.55 : 1);
-    const T = glideTime(b - a, stays);
+    const own = (t: number): View => drift(shot.camera.move, view, t - a, b - a, shot.camera.intensity, st.index % 2 ? -1 : 1, shot.cast.length ? 0.55 : 1, tempo.move);
+    const T = glideTime(b - a, stays, tempo.glide);
     const cam = (t: number): CamState => place3(before ? mixView(before.own(t), own(t), (t - a) / T, stays) : own(t));
     shots.push({
       placed, a, b, station: st, before, arrives: !stays, light, was: before?.light ?? light, built: stays ? before.built : opens ? ALWAYS : a, title: words("title"), label: words("label"), sign, own, cam,
@@ -216,7 +224,7 @@ export function paperViewAt(plan: PaperPlan, frame: number): FrameView {
   const box = (x: number, z: number, w: number, h: number, d: number): [number, number, number][] =>
     [-1, 1].flatMap((i) => [0, h].flatMap((y) => [-1, 1].map((k): [number, number, number] => [s.station.x + x + (i * w) / 2, y, s.station.z + z + (k * d) / 2])));
   const objects: ProxyObject[] = [
-    ...s.cast.filter((c) => c.down === null).map((c): ProxyObject => { const p = castSpot(c, t - s.a); return { id: `${c.char}#${c.slot}`, name: c.char, kind: "character", slot: c.slot, points: box(p.x, p.z, 0.8, c.h, 0.3) }; }),
+    ...s.cast.filter((c) => c.down === null).map((c): ProxyObject => { const p = castSpot(c, t - s.a); return { id: `${c.char}#${c.slot}`, name: c.char, kind: "character", slot: c.slot, points: c.lies ? box(p.x, p.z, c.h, BED.high + 0.5, 0.6) : box(p.x, p.z, 0.8, c.h - (c.sits ? SEATED : 0), 0.3) }; }),
     ...s.props.filter((p) => p.down === null).map((p, i): ProxyObject => ({ id: `${p.id}#${i}`, name: p.id, kind: "prop", points: box(p.x, p.z, p.def.size[0], p.def.size[1], 0.3) })),
   ];
   return { frame, shotId: s.placed.shot.id, shotIndex: s.placed.index, camera: { pos: [...cam.pos], look: [...cam.look], fov: FOV, roll: 0 }, objects, text: (s.placed.shot.text ?? []).map((x) => ({ kind: x.kind, words: x.words })) };

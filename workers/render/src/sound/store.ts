@@ -8,6 +8,8 @@ import {
   SOUND_BUCKET,
   SfxAssetRowSchema,
   ShotListSchema,
+  WhatChangedSchema,
+  type WhatChanged,
   VOICE_BUCKET,
   type Database,
   type HookLetter,
@@ -40,9 +42,9 @@ export type VoiceWavs = { hook: Partial<Record<HookLetter, Uint8Array>>; body: U
 export interface SoundProjectStore {
   loadInfo(projectId: string): Promise<ProjectInfo>;
   /** The latest version, or the one asked for. */
-  loadShotList(projectId: string, version?: number): Promise<{ version: number; list: ShotList }>;
+  loadShotList(projectId: string, version?: number): Promise<{ version: number; list: ShotList; /** Set on a version made from the user's notes. */ changes?: WhatChanged | null }>;
   /** Saves the next version and returns its number. */
-  saveShotList(projectId: string, list: ShotList, note: string): Promise<number>;
+  saveShotList(projectId: string, list: ShotList, note: string, changes: WhatChanged | null): Promise<number>;
   /** The voice run that matches this shot list (same hook lengths). Throws when the voice changed since the plan. */
   loadVoice(projectId: string, list: ShotList): Promise<VoiceWavs>;
   uploadMix(path: string, wav: Uint8Array): Promise<void>;
@@ -111,16 +113,16 @@ export function supabaseSoundProjectStore(db: SupabaseClient<Database>): SoundPr
     },
 
     async loadShotList(projectId, version) {
-      let q = db.from("shot_lists").select("version, json").eq("project_id", projectId);
+      let q = db.from("shot_lists").select("version, json, changes").eq("project_id", projectId);
       q = version ? q.eq("version", version) : q.order("version", { ascending: false }).limit(1);
       const { data, error } = await q;
       if (error) fail("load shot list", error);
       const row = data?.[0];
       if (!row) throw new Error(version ? `shot list v${version} not found` : "this project has no shot list yet");
-      return { version: row.version, list: ShotListSchema.parse(row.json) };
+      return { version: row.version, list: ShotListSchema.parse(row.json), changes: WhatChangedSchema.nullable().catch(null).parse(row.changes) };
     },
 
-    async saveShotList(projectId, list, note) {
+    async saveShotList(projectId, list, note, changes) {
       // max + 1; the unique (project, version) index settles a race, so retry once.
       for (let attempt = 0; ; attempt++) {
         const { data: last, error } = await db
@@ -132,7 +134,7 @@ export function supabaseSoundProjectStore(db: SupabaseClient<Database>): SoundPr
           .maybeSingle();
         if (error) fail("find last shot list version", error);
         const version = (last?.version ?? 0) + 1;
-        const { error: insertError } = await db.from("shot_lists").insert({ project_id: projectId, version, json: list as never, note });
+        const { error: insertError } = await db.from("shot_lists").insert({ project_id: projectId, version, json: list as never, note, changes });
         if (!insertError) return version;
         if (attempt >= 1 || insertError.code !== "23505") fail("save shot list", insertError);
       }
@@ -152,9 +154,12 @@ export function supabaseSoundProjectStore(db: SupabaseClient<Database>): SoundPr
         const run = t.audio_path.split("/")[1] ?? "";
         runs.set(run, (runs.get(run) ?? new Map()).set(t.part, { path: t.audio_path, frames: Math.round(t.duration_s * FPS) }));
       }
-      const match = [...runs.values()].find(
+      const bodyEnd = Math.round(list.shots.reduce((end, s) => (s.part === "body" ? Math.max(end, s.end) : end), 0) * FPS);
+      const fits = [...runs.values()].filter(
         (parts) => parts.has("body") && hookLettersOf(list).every((l) => parts.get(`hook_${l}`)?.frames === list.hookLength[l]),
       );
+      // Runs can share their hooks: lines of the body said again make a new run with the old hooks in it.
+      const match = fits.find((parts) => parts.get("body")!.frames === bodyEnd) ?? fits[0];
       if (!match) throw new Error("The voice has changed since this shot list was planned (the hook lengths differ). Plan again.");
 
       const hook: Partial<Record<HookLetter, Uint8Array>> = {};

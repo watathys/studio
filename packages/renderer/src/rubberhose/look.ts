@@ -1,5 +1,6 @@
 // Rubber hose's paint: bright cels with fat black ink, over watercolour backgrounds with hardly a line in them, like a
 // cartoon shot on film in the 1930s. Everybody keeps the same beat.
+import { wearOf } from "../flat/wear";
 import { FRAME } from "../flat/camera";
 import { mix, paint, rgba, scale, tone, type Palette, type Tone } from "../flat/color";
 import { ITALIC } from "../flat/fonts";
@@ -13,6 +14,9 @@ import { CAST_BY_ID, EXTRAS } from "./cast";
 import { faceOn, INK } from "./face";
 import { BEAT, critter, FACE, type CritterSpec } from "./figure";
 import { FilmStock } from "./filmstock";
+
+/** the wardrobe of these critters, by the clothes a video can ask for */
+const CUT = { tshirt: "shorts", shirt: "shorts", suit: "suit", lab_coat: "coat", jacket: "coat", dress: "dress", vest: "overalls", apron: "apron" } as const;
 
 const FLOOR = 1300;
 
@@ -93,6 +97,7 @@ let stock: FilmStock | null = null;
 const finish = (ctx: CanvasRenderingContext2D, f: number): void => (stock ??= new FilmStock()).expose(ctx, f);
 
 export const RUBBER_HOSE_LOOK: Look<CritterSpec> = {
+  dress: ({ hat: _hat, hatColor: _hatColor, ...own }, w) => ({ ...own, wear: CUT[w.outfit], cloth: w.outfit === "lab_coat" ? "white" : w.color, ...(w.hat === "hardhat" ? { hat: "hardhat" as const, hatColor: w.hatColor ?? w.color } : {}), ...wearOf(w) }),
   cast: CAST_BY_ID, extras: EXTRAS, color, shapes, finish,
   parts: (spec, st) => critter(spec, st),
   face: FACE,

@@ -28,11 +28,13 @@ export function captionsOf(project: PlanProject): CaptionWord[] {
 export function assembleShotList(shots: Shot[], project: PlanProject): ShotList {
   return {
     style: project.styleSlug,
+    ...(project.pace ? { pace: project.pace } : {}),
     fps: FPS,
     width: WIDTH,
     height: HEIGHT,
     hookLength: project.hookLength,
     bodyStart: Math.max(...hookLettersOf(project).map((l) => project.hookLength[l]!)),
+    ...(project.world ? { world: project.world } : {}),
     shots: fitShots(shots, project),
     captions: captionsOf(project),
     music: { ...DEFAULT_MUSIC },

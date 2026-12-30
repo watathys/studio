@@ -46,7 +46,7 @@ await runWorker({
   shutdown: shutdown.signal,
   log,
   makeHandler: (slot) =>
-    makeHandler({ db, store, driver: drivers[slot]!, cacheDir: config.cacheDir, cacheMaxBytes: config.cacheGb * 1024 ** 3, log }),
+    makeHandler({ db, store, driver: drivers[slot]!, cacheDir: config.cacheDir, cacheMaxBytes: config.cacheGb * 1024 ** 3, film: config.film, log }),
 });
 
 await Promise.all(drivers.map((d) => d.close()));

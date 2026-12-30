@@ -21,6 +21,8 @@ const GlobalSchema = z.object({
       move_down: z.number().min(-0.3).max(0.3).optional(),
     })
     .optional(),
+  /** What the music or the effects should be instead, when a note wants other ones. The sound is then chosen again. */
+  new_sound: z.string().trim().min(3).max(300).optional(),
   /** The notes this answers. */
   note_ids: z.array(z.string().min(1)),
   skipped: z.array(z.object({ note_id: z.string().min(1), reason: z.string().trim().min(1).max(300) })).default([]),
@@ -28,11 +30,12 @@ const GlobalSchema = z.object({
 type Global = z.infer<typeof GlobalSchema>;
 
 const GLOBAL_BRIEF = `# Changing the mix and the captions from the user's notes
-The user left notes about the whole video, not one shot. You can change four things, all as relative changes from where they are now:
+The user left notes about the whole video, not one shot. You can change five things. The first four are relative changes from where they are now:
 - music_db: the music louder (+) or quieter (-), in dB. "Music too loud" is about -3 to -5; "a bit loud" -2. The music already sits ${-MIX.musicLuMax}-${-MIX.musicLuMin} LU under the voice, so small moves are enough.
 - sfx_db: the sound effects louder or quieter, in dB, the same way.
 - captions.size_percent: the caption text bigger (+) or smaller (-), as a percent ("too small" +20, "huge" -25).
 - captions.move_down: the captions lower (+) or higher (-) on the screen, as a fraction of its height ("cover her face" -0.1, "too close to the bottom" -0.06).
+- new_sound: only when a note wants OTHER music or OTHER effects (not louder or quieter): say what they should be, in one or two plain sentences that keep the user's own words ("Calmer music, piano if possible", "No whoosh when the door opens"). All the music and effects are then chosen again to fit it.
 Captions always show the voice's exact words; you cannot turn them off, change their text or their timing. A note you cannot do (voice level, a different font, "turn captions off") goes in "skipped" with a short reason.
 Return one change that answers all the notes you can do, list their ids in "note_ids", and every other note in "skipped". Every note appears exactly once.`;
 
@@ -67,6 +70,7 @@ export function applyGlobal(list: ShotList, v: Global): { list: ShotList; items:
       if (y !== current.y) words.push(`Captions moved ${y > current.y ? "down" : "up"}`);
     }
   }
+  if (v.new_sound) words.push(`New sound: ${v.new_sound.replace(/\.$/, "")}`);
   const items: ChangeItem[] = words.map((text) => ({ kind: "global", text: `${text}.`, shot_ids: [], note_ids: v.note_ids }));
   return { list: next, items };
 }
@@ -110,7 +114,7 @@ export async function globalStage(args: { list: ShotList; notes: ReviseNote[]; c
     }));
   } catch (e) {
     if (!(e instanceof GenerationError)) throw e;
-    result.skipped.push(...notes.map((n) => ({ note_id: n.id, reason: `The mix and caption change did not work out: ${e.problems[0] ?? "unknown problem"}` })));
+    result.skipped.push(...notes.map((n) => ({ note_id: n.id, reason: "We could not turn this into a change to the sound or the captions. Try saying it another way." })));
     return result;
   }
   result.skipped.push(...value.skipped);
@@ -118,6 +122,7 @@ export async function globalStage(args: { list: ShotList; notes: ReviseNote[]; c
     result.list = applied.list;
     result.items = applied.items;
     result.applied = value.note_ids;
+    if (value.new_sound) result.soundRequest = value.new_sound;
   }
   return result;
 }

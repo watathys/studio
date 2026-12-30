@@ -19,6 +19,9 @@ export class FakeStore implements RenderStore {
 
   constructor(private list: ShotList) {}
 
+  async signFootage(paths: string[]) {
+    return Object.fromEntries(paths.map((p) => [p, `https://files.test/${p}`]));
+  }
   async loadShotList() {
     return this.list;
   }

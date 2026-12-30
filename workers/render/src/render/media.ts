@@ -62,14 +62,14 @@ export type ConcatResult = { reencoded: boolean };
  * encoder settings, so this normally works. The frame count of the result is checked against `expectedFrames`; if a join
  * dropped or doubled a frame, the video is encoded again from the clips instead.
  */
-export async function concatClips(files: string[], out: string, expectedFrames: number): Promise<ConcatResult> {
+export async function concatClips(files: string[], out: string, expectedFrames: number, fps: number = FPS): Promise<ConcatResult> {
   if (files.length === 0) throw new Error("nothing to join");
   const list = `${out}.txt`;
   await fs.writeFile(list, files.map((f) => `file ${quoteForList(path.resolve(f))}`).join("\n"));
   try {
     await run(FFMPEG, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-an", out]);
     if ((await probeVideo(out)).frames === expectedFrames) return { reencoded: false };
-    await run(FFMPEG, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", String(FPS), "-an", out]);
+    await run(FFMPEG, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", String(fps), "-an", out]);
     const frames = (await probeVideo(out)).frames;
     if (frames !== expectedFrames) throw new Error(`joined video has ${frames} frames, expected ${expectedFrames}`);
     return { reencoded: true };

@@ -120,6 +120,7 @@ function fakeStore(over: Partial<StillsStore> = {}) {
   const store: StillsStore = {
     claimNext: async () => ({ renderId: "r1", projectId: "p1", version: 3 }),
     loadShotList: async () => validShotList(),
+    signFootage: async (paths) => Object.fromEntries(paths.map((p) => [p, `https://files.test/${p}`])),
     upload: async (p, body, type) => {
       uploads.push({ path: p, type, size: body.length });
       if (p.endsWith(STILLS_MANIFEST)) manifest = JSON.parse(String(body));

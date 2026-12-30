@@ -1,6 +1,7 @@
 import { PlanJobResultSchema, type PlanJobResult, type ShotList } from "@lore/shared";
 import type { ModelClient } from "../clients/anthropic";
 import { planShotList } from "./plan-shot-list";
+import type { DrawingLibrary } from "./cast-world";
 import type { PlanProject, StillSheet } from "./types";
 
 /** Everything the plan job needs from the outside world. The Supabase version lives in apps/web/trigger. */
@@ -16,6 +17,8 @@ export interface PlanStore {
   annotate(projectId: string, version: number, note: string): Promise<void>;
   /** Queues a `still` render for that version, waits for the worker, and returns the contact sheets (null if it never answers). */
   renderStills(projectId: string, version: number): Promise<StillSheet[] | null>;
+  /** The drawings this project's company may use again. */
+  library?(projectId: string): Promise<DrawingLibrary | undefined>;
   finishJob(jobId: string, outcome: { status: "succeeded"; result: PlanJobResult } | { status: "failed"; error: string } | { status: "canceled" }): Promise<void>;
 }
 
@@ -33,7 +36,10 @@ export async function runPlanJob(jobId: string, deps: { store: PlanStore; client
     }
 
     const project = await store.loadProject(job.projectId, job.voiceRunId);
+    // The library saves work, it is never needed: without it everything is drawn new.
+    const library = await store.library?.(job.projectId).catch((error: unknown) => { console.error("drawing library not available:", error); return undefined; });
     const plan = await planShotList(project, {
+      ...(library ? { library } : {}),
       ...(deps.client ? { client: deps.client } : {}),
       saveVersion: (list, note) => store.saveVersion(job.projectId, list, note),
       annotate: (version, note) => store.annotate(job.projectId, version, note),

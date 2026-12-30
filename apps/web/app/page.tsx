@@ -4,6 +4,7 @@ import { Filmstrip } from "@/components/landing/filmstrip";
 import { ForceLight } from "@/components/landing/force-light";
 import { Hero } from "@/components/landing/hero";
 import { HowItWorks } from "@/components/landing/how-it-works";
+import { OneLine } from "@/components/landing/one-line";
 import { SiteHeader } from "@/components/landing/site-header";
 import { StyleGallery } from "@/components/landing/style-gallery";
 import { WaitlistSection } from "@/components/landing/waitlist-section";
@@ -20,6 +21,7 @@ export default async function LandingPage() {
       <main>
         <Hero demoVideoUrl={env.NEXT_PUBLIC_DEMO_VIDEO_URL} />
         <Filmstrip />
+        <OneLine />
         <HowItWorks />
         <StyleGallery styles={styles} />
         <ClosingCta />

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { MAX_BRIEF_JOBS, type BriefJob } from "@lore/shared";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -18,13 +19,13 @@ const FIELDS: { key: Field; label: string; placeholder: string }[] = [
 
 const EMPTY_JOB: BriefJob = { moment: "", job: "", struggle: "", instead: "", fix: "", evidence: "founder" };
 
-type Props = { jobs: readonly BriefJob[]; onChange: (jobs: BriefJob[]) => void };
+type Props = { jobs: readonly BriefJob[]; onChange: (jobs: BriefJob[]) => void; action?: ReactNode };
 
 /**
  * The moments people reach for the product. Every calendar idea is built on one, so this is the part most worth a
  * founder's correction. A moment the founder changes or adds counts as theirs.
  */
-export function JobsCard({ jobs, onChange }: Props) {
+export function JobsCard({ jobs, onChange, action }: Props) {
   const setField = (i: number, key: Field, value: string) =>
     onChange(jobs.map((j, k) => (k === i ? { ...j, [key]: value, evidence: "founder" } : j)));
   const remove = (i: number) => onChange(jobs.filter((_, k) => k !== i));
@@ -34,6 +35,7 @@ export function JobsCard({ jobs, onChange }: Props) {
   return (
     <BriefCard
       title="When people reach for it"
+      action={action}
       hint="Every video starts from one of these moments. Make them real: where people are, what goes wrong, what they do today."
       view={
         jobs.length ? (

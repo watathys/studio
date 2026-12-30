@@ -11,7 +11,7 @@ import { easeInOut, hash, land } from "./geom";
 import { castBox, flatShotIndexAt, type FlatPlan, type FlatShot } from "./plan";
 
 export interface Drawer { frame(f: number): void; dispose(): void }
-export interface Lettering { title: React.CSSProperties; label: React.CSSProperties; /** extra marks behind the title */ titleCase?: "upper" }
+export interface Lettering { title: React.CSSProperties; label: React.CSSProperties; /** extra marks behind the title */ titleCase?: "upper"; /** where a sign without a board hangs when there is a title over it */ cardUnderTitle?: React.CSSProperties }
 /** The flat styles keep people lower than the 3D ones, so captions sit lower too. */
 export const FLAT_CAPTION_Y = 0.787;
 
@@ -49,12 +49,12 @@ export function Overlays({ plan, lettering }: { plan: FlatPlan; lettering: Lette
   const shot = plan.shots[flatShotIndexAt(plan, f)];
   if (!shot) return null;
   const s = (f - shot.placed.a) / plan.fps - 0.12;
-  const calm = plan.pace === "calm";
+  const calm = plan.pace !== "lively";
   const spot = shot.label ? labelSpot(shot, f / plan.fps) : null;
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       {shot.title && <div style={{ position: "absolute", left: "7%", right: "7%", top: "9%", textAlign: "center", fontSize: 98, lineHeight: 1.05, ...lettering.title }}>{shot.title.split(" ").map((w, i, all) => <React.Fragment key={i}><span style={calm ? fadeUp(s - i * 0.2) : slap(s - i * 0.13, i)}>{w}</span>{i < all.length - 1 ? " " : ""}</React.Fragment>)}</div>}
-      {shot.sign && !shot.set.board && <div style={{ position: "absolute", left: "50%", top: "19%", transform: "translateX(-50%)", padding: "16px 40px", fontSize: 66, lineHeight: 1.1, textAlign: "center", maxWidth: "82%", boxSizing: "border-box", width: "max-content", ...lettering.label, ...(calm ? { opacity: easeInOut(s / 0.7) } : { rotate: `${(6 * land(s, 0.4)).toFixed(2)}deg`, scale: (1 + 0.9 * land(s, 0.34)).toFixed(3), opacity: s < 0 ? 0 : 1 }) }}>{shot.sign}</div>}
+      {shot.sign && !shot.set.board && <div style={{ position: "absolute", left: "50%", top: "19%", transform: "translateX(-50%)", padding: "16px 40px", fontSize: 66, lineHeight: 1.1, textAlign: "center", maxWidth: "82%", boxSizing: "border-box", width: "max-content", ...lettering.label, ...(shot.title ? lettering.cardUnderTitle : null), ...(calm ? { opacity: easeInOut(s / 0.7) } : { rotate: `${(6 * land(s, 0.4)).toFixed(2)}deg`, scale: (1 + 0.9 * land(s, 0.34)).toFixed(3), opacity: s < 0 ? 0 : 1 }) }}>{shot.sign}</div>}
       {spot && <div style={{ position: "absolute", left: spot.x, top: spot.y, transform: "translate(-50%, -100%)", padding: "8px 28px", fontSize: 52, whiteSpace: "nowrap", ...lettering.label, ...(calm ? { rotate: "-2deg", opacity: easeInOut((s - 0.5) / 0.7) } : { rotate: `${(-3 + 14 * land(s - 0.3, 0.4)).toFixed(2)}deg`, scale: (1 + 1.1 * land(s - 0.3, 0.34)).toFixed(3), opacity: s < 0.3 ? 0 : 1 }) }}>{shot.label}</div>}
     </AbsoluteFill>
   );

@@ -9,7 +9,8 @@ import { compose } from "../flat/composite";
 import { foregroundSlide } from "../flat/foreground";
 import { marksFor, type Mark } from "../flat/fx";
 import { hash } from "../flat/geom";
-import { flatShotIndexAt, PROP_UNIT, type FlatCast, type FlatPlan, type FlatShot } from "../flat/plan";
+import { asleepShut, LIE, seated } from "../flat/posture";
+import { flatShotIndexAt, HEAD_AT, PROP_UNIT, type FlatCast, type FlatPlan, type FlatShot } from "../flat/plan";
 import { outgoing, transitionAt, type TransFrame } from "../flat/transitions";
 import { BRUSH, DAB, Impasto, KNIFE, LIGHTING, LINE, Strokes, type Affine, type Rgb } from "./engine";
 import { PALETTE } from "./palette";
@@ -120,13 +121,14 @@ export class ImpastoDrawer implements Drawer {
     const two = Math.floor(f / 2);
     const at = (frame: number) => Math.max(0, frame / this.plan.fps - shot.a);
     return shot.cast.map((cast) => {
-      const a = actAt(cast.part, at(f));
+      const pose = (s: number): Actor => { const x = actAt(cast.part, s); return cast.lies ? asleepShut(x, cast.face) : shot.set.posture === "sit" ? seated(x) : x; };
+      const a = pose(at(f));
       const k = cast.h / PROP_UNIT;
       const key = `${shot.placed.index}:${cast.slot}`;
       const have = this.drawn.get(key);
-      const paint = have?.two === two ? have.paint : this.painter.actor(shot, cast.char, actAt(cast.part, at(two * 2)), cast.holds, zoom * k, shot.seed + 500 + cast.slot * 37);
+      const paint = have?.two === two ? have.paint : this.painter.actor(shot, cast, pose(at(two * 2)), cast.thing, zoom * k, shot.seed + 500 + cast.slot * 37);
       if (paint && paint !== have?.paint) { if (have) this.painter.drop(have.paint); this.drawn.set(key, { two, paint }); }
-      return { cast, a, paint, m: set(cast.x + a.dx, cast.y + a.dy, a.turn, k * a.sx, k * a.sy) };
+      return { cast, a, paint, m: cast.lies ? times(set(cast.x, cast.y - cast.h * HEAD_AT, (LIE * Math.PI) / 180, 1), set(0, cast.h * HEAD_AT, 0, k)) : set(cast.x + a.dx, cast.y + a.dy, a.turn, k * a.sx, k * a.sy) };
     });
   }
 
@@ -145,18 +147,21 @@ export class ImpastoDrawer implements Drawer {
     if (isWet(shot)) this.reflections(shot, cam, t, there);
     const people = this.acting(shot, p.zoom, f);
     const extras = shot.extras.map((e) => ({ e, a: extraAt(e, s) }));
-    this.shadows([...extras.map(({ e, a }) => ({ x: e.x + a.dx, y: e.y, h: e.h, dy: a.dy })), ...people.map(({ cast, a }) => ({ x: cast.x + a.dx, y: cast.y, h: cast.h, dy: a.dy }))], cam, there);
+    this.shadows([...extras.map(({ e, a }) => ({ x: e.x + a.dx, y: e.y, h: e.h, dy: a.dy })), ...people.filter(({ cast }) => !cast.lies).map(({ cast, a }) => ({ x: cast.x + a.dx, y: cast.y, h: cast.h, dy: a.dy }))], cam, there);
     extras.forEach(({ e, a }, i) => {
       const k = e.h / PROP_UNIT;
       const step = a.g.feet[0][0] / 58; // a stroll, as a puppet does it: a waddle and a bounce
       this.put(p.extras[i]!, cam, set(e.x + a.dx, e.y + a.dy - 9 * Math.abs(step), a.g.lean * 0.7 + 0.035 * step, k, k * (1 - a.g.crouch * 0.002)), since);
     });
     for (const x of people) if (x.paint) this.put(x.paint, cam, x.m);
-    shot.props.forEach((q, i) => {
+    const things = () => shot.props.forEach((q, i) => {
       const pop = signPop(shot.trans ? s + 0.02 : 9, i, shot.seed);
       if (pop.on) this.put(p.props[i]!, cam, set(q.x, q.y, pop.a * 0.5, q.k * (2 - pop.k), q.k * pop.k));
     });
-    this.marks(shot.cast.flatMap((c) => marksFor(c.part, c.x, c.y, s)), cam);
+    if (!shot.set.surface) things();
+    if (p.front) this.put(p.front, cam, undefined, since);
+    if (shot.set.surface) things();
+    this.marks(shot.cast.filter((c) => !c.lies).flatMap((c) => marksFor(c.part, c.x, c.y, s)), cam);
     if (p.near) {
       const n = foregroundSlide(cam, shot.cam(shot.a + (shot.b - shot.a) * 0.4), shot.seed % 2 ? 1 : -1);
       const m = set(0, 0, n.a, n.s);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Brand, BrandBrief, SourceDoc } from "@lore/shared";
+import { PostOptionsSchema, type Brand, type BrandBrief, type BrandItem, type ItemPost, type SourceDoc } from "@lore/shared";
 
 /**
  * Real facts about the creator's own products, so the end-to-end test runs on them.
@@ -66,15 +66,16 @@ export const KAZZI_BRIEF: BrandBrief = {
     },
   ],
   audience_words: ["dirty soda", "mocktail", "soda run", "treat yourself", "sober curious"],
+  corrections: [],
   heard: [],
   surprising_angle: "Dirty soda is a cocktail menu for people who do not drink, so we made it a deck of recipe cards.",
   pillars: [
-    { name: "Pour it", description: "One card, one drink, made start to finish with staples you already have." },
-    { name: "Behind the deck", description: "How a recipe card deck gets designed, sourced, costed and launched." },
-    { name: "Soda lore", description: "Where fizzy drinks, syrups and the soda-shop culture came from." },
+    { name: "Pour it", description: "One card, one drink, made start to finish with staples you already have.", example: "A tired mum makes one cold drink after bedtime." },
+    { name: "Behind the deck", description: "How a recipe card deck gets designed, sourced, costed and launched.", example: "The day the first printed deck came back wrong." },
+    { name: "Soda lore", description: "Where fizzy drinks, syrups and the soda-shop culture came from.", example: "How a pharmacist sold the first fizzy drink." },
   ],
+  show_off: ["Pick a card and make that drink at home", "Scan the card for a video of how it is made"],
   tone: "Playful and warm, like a friend behind a soda bar who loves explaining.",
-  words_to_avoid: ["revolutionary", "game-changer", "healthy", "guilt-free"],
   claims_to_avoid: ["That dirty soda is healthier than other drinks", "That the recipes are the original recipes of any café or brand", "Any sales or customer numbers"],
   facts: [
     { fact: "The deck has 52 recipes on physical cards, each with a QR video tutorial.", source: "https://www.homesodabar.com/" },
@@ -137,15 +138,16 @@ export const JUNBI_BRIEF: BrandBrief = {
     },
   ],
   audience_words: ["cramming", "finals week", "I blanked", "pulling an all-nighter", "my notes"],
+  corrections: [],
   heard: [],
   surprising_angle: "Most study tools assume you are at a desk with your eyes on a screen, but most of a student's day is spent walking.",
   pillars: [
-    { name: "Study on the move", description: "How to review class material while walking, commuting or working out." },
-    { name: "Building Junbi", description: "A solo founder's honest build-in-public story: launches, failures and rebuilds." },
-    { name: "How we learn", description: "The history and science of studying, from flashcards to audio." },
+    { name: "Study on the move", description: "How to review class material while walking, commuting or working out.", example: "A student learns a whole chapter on the walk to class." },
+    { name: "Building Junbi", description: "A solo founder's honest build-in-public story: launches, failures and rebuilds.", example: "The launch day when nobody signed up." },
+    { name: "How we learn", description: "The history and science of studying, from flashcards to audio.", example: "How one teacher came up with flashcards." },
   ],
+  show_off: ["Turn your own notes into a podcast", "Paste a Quizlet and listen to it"],
   tone: "Honest, friendly and a little self-deprecating, like a student who built the thing he wished he had.",
-  words_to_avoid: ["revolutionary", "disrupt", "hack", "effortless"],
   claims_to_avoid: ["That Junbi improves grades", "Any user numbers other than those the founder gives in a note", "Comparisons with named study apps"],
   facts: [
     { fact: "Junbi turns notes, Quizlets and PDFs into AI-generated podcasts.", source: "https://github.com/junbi/junbi/blob/main/README.md" },
@@ -167,20 +169,15 @@ export function makeBrand(over: Partial<Brand> & Pick<Brand, "name">): Brand {
     github_repo: null,
     style_version_id: randomUUID(),
     voice_id: null,
-    posts_per_week: 3,
     post_time: "18:00",
     timezone: "America/Denver",
-    auto_post: true,
     post_trial: true,
-    hold_flagged: true,
-    social_account_id: null,
+    past_results: null,
     created_at: now,
     updated_at: now,
     ...over,
   };
 }
-
-import type { BrandItem } from "@lore/shared";
 
 export function makeItem(brandId: string, over: Partial<BrandItem> = {}): BrandItem {
   const now = new Date("2026-12-04T12:00:00Z").toISOString();
@@ -189,7 +186,7 @@ export function makeItem(brandId: string, over: Partial<BrandItem> = {}): BrandI
     brand_id: brandId,
     brief_id: randomUUID(),
     slot: 0,
-    scheduled_for: "2026-12-08T01:00:00.000Z",
+    scheduled_for: null,
     kind: "howto",
     pillar: 0,
     title: "A title",
@@ -197,7 +194,9 @@ export function makeItem(brandId: string, over: Partial<BrandItem> = {}): BrandI
     hook_draft: { spoken: "A hook", on_screen: "Hook" },
     length_s: 40,
     founder_note: "",
+    purpose: null,
     status: "idea",
+    revision_rounds: 0,
     project_id: null,
     chosen_hook: null,
     hook_spoken: null,
@@ -206,9 +205,28 @@ export function makeItem(brandId: string, over: Partial<BrandItem> = {}): BrandI
     final_render_id: null,
     final_started_at: null,
     post_id: null,
+    note: null,
+    posted_at: null,
+    created_at: now,
+    updated_at: now,
+    ...over,
+  };
+}
+
+export function makePost(itemId: string, over: Partial<ItemPost> = {}): ItemPost {
+  const now = new Date("2026-12-04T12:00:00Z").toISOString();
+  return {
+    id: randomUUID(),
+    item_id: itemId,
+    brand_id: randomUUID(),
+    platform: "instagram",
+    social_account_id: randomUUID(),
+    status: "scheduled",
+    options: PostOptionsSchema.parse({}),
     publish_token: null,
     attempts: 0,
     note: null,
+    post_id: null,
     posted_at: null,
     created_at: now,
     updated_at: now,

@@ -8,32 +8,46 @@ import {
   CalendarDays,
   Check,
   ChevronsUpDown,
+  CirclePlay,
+  Clapperboard,
   FileText,
-  Inbox,
+  Images,
   LayoutGrid,
+  Lightbulb,
   LogOut,
   Plus,
   Settings2,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
+import type { Waiting } from "@/lib/brands/data";
 import { cn } from "@/lib/utils";
 
-export type BrandSummary = { id: string; name: string; source: string; waiting: number };
+export type BrandSummary = { id: string; name: string; source: string; waiting: Waiting };
 
-type Section = { path: string; label: string; icon: LucideIcon; mobile: boolean };
+type Section = {
+  path: string;
+  label: string;
+  icon: LucideIcon;
+  mobile: boolean;
+  /** Which videos waiting for the founder are counted next to it. */
+  waiting?: keyof Waiting;
+};
 
-/** One brand's sections, in the order the business plan runs: brief, calendar, queue, report. */
+/** One brand's sections, in the order a video goes through them. */
 const SECTIONS: Section[] = [
   { path: "", label: "Overview", icon: LayoutGrid, mobile: true },
   { path: "/brief", label: "Brand Brief", icon: FileText, mobile: false },
-  { path: "/calendar", label: "Calendar", icon: CalendarDays, mobile: true },
-  { path: "/queue", label: "Approval queue", icon: Inbox, mobile: true },
-  { path: "/reports", label: "Reports", icon: BarChart3, mobile: true },
-  { path: "/settings", label: "Settings", icon: Settings2, mobile: true },
+  { path: "/ideas", label: "Video ideas", icon: Lightbulb, mobile: true },
+  { path: "/generate", label: "Video generation", icon: Clapperboard, mobile: true, waiting: "scripts" },
+  { path: "/review", label: "Review", icon: CirclePlay, mobile: true, waiting: "review" },
+  { path: "/calendar", label: "Calendar", icon: CalendarDays, mobile: true, waiting: "calendar" },
+  { path: "/assets", label: "Brand assets", icon: Images, mobile: false },
+  { path: "/reports", label: "Reports", icon: BarChart3, mobile: false },
+  { path: "/settings", label: "Settings", icon: Settings2, mobile: false },
 ];
 
-const MOBILE_LABEL: Record<string, string> = { "": "Home", "/queue": "Queue" };
+const MOBILE_LABEL: Record<string, string> = { "": "Home", "/ideas": "Ideas", "/generate": "Generate" };
 
 /** The brand in the URL, else the first one, so the nav always has somewhere to point. */
 function useCurrentBrand(brands: BrandSummary[]) {
@@ -130,10 +144,10 @@ export function BrandRail({ brands, email }: { brands: BrandSummary[]; email: st
         <>
           <Switcher brands={brands} current={current} />
           <nav aria-label="Business" className="mt-5 flex flex-col gap-0.5">
-            {SECTIONS.map(({ path, label, icon: Icon }) => {
+            {SECTIONS.map(({ path, label, icon: Icon, waiting }) => {
               const href = `/app/brands/${current.id}${path}`;
               const active = isActive(pathname, href, path === "");
-              const badge = path === "/queue" && current.waiting > 0 ? current.waiting : null;
+              const badge = waiting ? current.waiting[waiting] : 0;
               return (
                 <Link
                   key={path}
@@ -187,16 +201,16 @@ export function BrandRail({ brands, email }: { brands: BrandSummary[]; email: st
   );
 }
 
-/** Phone tab bar: the five sections people come back to; the brief is one tap from Home. */
+/** Phone tab bar: the steps a video goes through. The brief and the reports are one tap from Home; the settings are in the top bar. */
 export function BrandTabBar({ brands }: { brands: BrandSummary[] }) {
   const { pathname, current } = useCurrentBrand(brands);
   if (!current) return null;
   return (
     <nav aria-label="Business" className="grid grid-cols-5">
-      {SECTIONS.filter((s) => s.mobile).map(({ path, label, icon: Icon }) => {
+      {SECTIONS.filter((s) => s.mobile).map(({ path, label, icon: Icon, waiting }) => {
         const href = `/app/brands/${current.id}${path}`;
         const active = isActive(pathname, href, path === "");
-        const badge = path === "/queue" && current.waiting > 0;
+        const badge = waiting ? current.waiting[waiting] : 0;
         return (
           <Link
             key={path}
@@ -206,11 +220,22 @@ export function BrandTabBar({ brands }: { brands: BrandSummary[] }) {
           >
             <Icon aria-hidden />
             {MOBILE_LABEL[path] ?? label}
-            {badge ? <span className="absolute right-[calc(50%-16px)] top-2 size-2 rounded-full bg-accent" aria-label={`${current.waiting} waiting`} /> : null}
+            {badge ? <span className="absolute right-[calc(50%-16px)] top-2 size-2 rounded-full bg-accent" aria-label={`${badge} waiting`} /> : null}
           </Link>
         );
       })}
     </nav>
+  );
+}
+
+/** Phone top bar: the settings of the business you are in. */
+export function MobileBrandSettings({ brands }: { brands: BrandSummary[] }) {
+  const { current } = useCurrentBrand(brands);
+  if (!current) return null;
+  return (
+    <Link href={`/app/brands/${current.id}/settings`} aria-label="Settings" className="grid size-11 place-items-center rounded-lg text-ink-secondary hover:text-ink">
+      <Settings2 className="size-5" />
+    </Link>
   );
 }
 

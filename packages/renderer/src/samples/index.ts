@@ -15,6 +15,9 @@ export const paperStory = flatStory("paper-pop-up", { owner: "shopkeeper", helpe
 export const watercolorStory = flatStory("watercolor", { owner: "grocer", helper: "gardener", customer: "rose", expert: "carpenter", boss: "landlord", kid: "child" }, SHARED_PLACES);
 export const retroAnimeStory = flatStory("retro-anime", { owner: "shopkeeper", helper: "pilot", customer: "idol", expert: "mechanic", boss: "rival", kid: "kid" }, SHARED_PLACES);
 export const woodblockStory = flatStory("woodblock", { owner: "merchant", helper: "painter", customer: "lady", expert: "carpenter", boss: "magistrate", kid: "child" }, { shop: "market_shop", office: "paper_room", street: "lantern_street", home: "family_room", cafe: "tea_house", open: "garden", show: "stage", board: "scroll_wall", trade: "workshop" });
+export const folkArtStory = flatStory("folk-art", { owner: "innkeeper", helper: "weaver", customer: "dancer", expert: "carver", boss: "landlord", kid: "girl" }, SHARED_PLACES);
+export const lightPaintingStory = flatStory("light-painting", { owner: "keeper", helper: "maker", customer: "wanderer", expert: "builder", boss: "elder", kid: "child" }, SHARED_PLACES);
+export const paperCutoutStory = flatStory("paper-cutout", { owner: "shopkeeper", helper: "editor", customer: "neighbour", expert: "engineer", boss: "chairman", kid: "kid" }, SHARED_PLACES);
 
 export { valleyStory, konbiniStory, officeHowTo, shopStory, streetHook };
 export const SAMPLES = [
@@ -32,4 +35,7 @@ export const SAMPLES = [
   { id: "watercolor-story", title: "Listening story (watercolor)", shotList: watercolorStory },
   { id: "retro-anime-story", title: "Listening story (retro anime)", shotList: retroAnimeStory },
   { id: "woodblock-story", title: "Listening story (woodblock)", shotList: woodblockStory },
+  { id: "folk-art-story", title: "Listening story (folk art)", shotList: folkArtStory },
+  { id: "light-painting-story", title: "Listening story (light painting)", shotList: lightPaintingStory },
+  { id: "paper-cutout-story", title: "Listening story (paper cutout)", shotList: paperCutoutStory },
 ] as const;

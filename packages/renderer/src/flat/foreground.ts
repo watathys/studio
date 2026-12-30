@@ -19,7 +19,7 @@ export function foregroundOf(set: FlatSet, side: 1 | -1, seed: number, words: bo
   if (set.id === "stage" || set.id === "spotlight") // heads in the audience
     return [0, 1, 2, 3, 4].flatMap((i) => { const x = 60 + i * 245 + hash(seed, i) * 60; return [oval(x, 1800 + hash(seed, i, 1) * 50, 74, 84, "dark", { line: 0 }), oval(x, 1990, 150, 130, "dark", { line: 0 })]; });
   if (set.id === "idea_wall" || set.id === "scroll_wall" || set.id === "night_grid") return [];
-  if (kind > 2) return [];
+  if (kind > 2 || set.front) return []; // there is a desk there already
   if (set.outdoor) return kind === 0
     ? [bar([[out(10), -300], [out(0), 2300]], 70, "dark"), box(out(0) - 70, 1580, 140, 60, "dark", { line: 0 })]
     : [...leaves(out(30), 2010, 1.5, seed), ...(kind === 1 ? leaves(out(60), -60, 1.2, seed + 3).map((s) => ({ ...s, p: s.p.map(([x, y]) => [x, -y - 120] as const) })) : [])];

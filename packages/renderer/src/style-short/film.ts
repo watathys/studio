@@ -7,14 +7,14 @@ import { Actor, type CastSpec, type Pose } from './engine/cast';
 import { Motes } from './engine/fx2';
 import { Sky } from './engine/sky';
 import { lerp, noise1, remap, smoothstep } from './engine/util';
-import { lookFor, skyLight, type EnvKind, type Look } from './looks';
-import { buildWorld, ORIGIN, type Place, type World } from './places/podium';
+import { lookForSet, skyLight, type EnvKind, type Look } from './looks';
+import { buildWorld, type Place, type World } from './places/podium';
 import { PROP_BUILDERS } from './places/props';
-import type { Cam as PlanCam } from './camera';
+import { solidGroup } from './places/made';
+import { TEMPO, type Cam as PlanCam } from './camera';
 import type { Plan, ShotPlan } from './plan';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const DISSOLVE = 9 / 30;
 interface Cam { pos: THREE.Vector3; tgt: THREE.Vector3; fov: number; roll: number }
 
 interface Shot {
@@ -38,6 +38,8 @@ const MOTES: Partial<Record<Place, [THREE.Vector3, THREE.Vector3]>> = {
   stage: [V(-5, 0.3, -6), V(5, 6, 6)],
   hq: [V(-6, 0.3, -6), V(6, 10, 6)],
 };
+
+const MADE_MOTES: [THREE.Vector3, THREE.Vector3] = [V(-2.5, 0.3, -1.8), V(2.5, 3, 4)];
 
 const toCam = (c: PlanCam): Cam => ({ pos: V(...c.pos), tgt: V(...c.tgt), fov: c.fov, roll: c.roll });
 
@@ -66,12 +68,14 @@ export class Film {
   private actors = new Map<string, Actor>();
   private props = new Map<string, THREE.Group>();
   private motes: { place: Place; m: Motes }[] = [];
+  private readonly tempo: (typeof TEMPO)['calm'];
   private curT = 0;
   private redraw = true;
   private probeCams = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()];
 
   constructor(canvas: HTMLCanvasElement, o: { width: number; height: number; scale: number }, plan: Plan) {
     this.core = new Core(canvas, o);
+    this.tempo = TEMPO[plan.pace];
     this.env = skyLight(this.core.renderer);
     const s = this.scene;
     s.fog = this.fog;
@@ -83,11 +87,13 @@ export class Film {
     this.key.shadow.camera.near = 1;
     this.key.shadow.camera.far = 160;
     const places = new Set(plan.shots.map((x) => x.set.place));
-    this.world = buildWorld(s, places);
-    for (const place of places) {
-      const box = MOTES[place];
+    const made = [...new Map(plan.shots.filter((x) => x.set.made).map((x) => [x.set.id, x.set])).values()];
+    this.world = buildWorld(s, places, made);
+    const at = new Map(plan.shots.map((x) => [x.set.place, V(x.set.at, 0, 0)]));
+    for (const [place, origin] of at) {
+      const box = MOTES[place] ?? (made.some((x) => x.place === place && x.indoor) ? MADE_MOTES : undefined);
       if (!box) continue;
-      const m = new Motes(1400, 9 + this.motes.length, ORIGIN[place].clone().add(box[0]), ORIGIN[place].clone().add(box[1]));
+      const m = new Motes(1400, 9 + this.motes.length, origin.clone().add(box[0]), origin.clone().add(box[1]));
       s.add(m.points);
       this.motes.push({ place, m });
     }
@@ -104,7 +110,8 @@ export class Film {
       sp.cast.forEach((c) => actorFor(this.castKey(sp, c.slot), c.spec));
       sp.extras.forEach((x, j) => actorFor(`extra:${x.spec.seed}:${j}`, x.spec));
       sp.props.forEach((p, j) => {
-        const build = PROP_BUILDERS[p.id];
+        const own = p.def.made;
+        const build = own ? () => solidGroup(own.solids) : PROP_BUILDERS[p.id];
         if (!build) return;
         const g = build();
         g.position.set(...p.at);
@@ -118,7 +125,7 @@ export class Film {
       a: sp.a,
       b: sp.b,
       dissolve: sp.dissolve,
-      look: lookFor(sp.set.place, sp.light),
+      look: lookForSet(sp.set, sp.light),
       cam: (t: number) => toCam(sp.cam(t)),
       blur: sp.placed.shot.camera.move === 'swoop' || sp.placed.shot.camera.move === 'track' ? 4 : 2,
     }));
@@ -133,7 +140,7 @@ export class Film {
   }
 
   private alive(seed: number, pose: Pose): Pose {
-    const t = this.curT;
+    const t = this.curT * this.tempo.life;
     const ph = 1.7 * ((seed % 13) + 1);
     const closed = pose.face === 'laugh' || pose.face === 'sleepy' || pose.face === 'blow';
     return {
@@ -153,6 +160,8 @@ export class Film {
     sp.cast.forEach((c) => {
       const a = this.actors.get(this.castKey(sp, c.slot))!;
       a.place(c.at[0], c.at[1], c.at[2], cam, false);
+      if (c.lies) a.lie();
+      a.own = c.own ?? null;
       a.screen = c.prop === 'phone' ? 'text' : 'dark';
       if (this.redraw) a.draw(this.alive(c.spec.seed ?? c.slot, { face: c.face, arms: c.arms, turn: c.turn, look: c.turn * 0.6, ...(c.prop ? { prop: c.prop } : {}) }));
       used.add(a);
@@ -168,13 +177,19 @@ export class Film {
     this.world.boards[sp.set.place]?.set(sp.sign);
   }
 
+  /** Half the time place `i` takes to melt in; never so long that a short shot is all melting. */
+  private half(i: number): number {
+    const [p, s] = [this.shots[i - 1], this.shots[i]];
+    return p && s?.dissolve ? Math.min(this.tempo.dissolve, 0.8 * Math.min(p.b - p.a, s.b - s.a)) / 2 : 0;
+  }
+
   private shotsAt(t: number): [number, number][] {
     const out: [number, number][] = [];
     const S = this.shots;
     for (let i = 0; i < S.length; i++) {
       const s = S[i]!;
-      const inD = s.dissolve && i > 0 ? DISSOLVE / 2 : 0;
-      const outD = S[i + 1]?.dissolve ? DISSOLVE / 2 : 0;
+      const inD = this.half(i);
+      const outD = this.half(i + 1);
       if (t < s.a - inD || t >= s.b + outD) continue;
       let w = 1;
       if (inD > 0 && t < s.a + inD) w = remap(t, s.a - inD, s.a + inD);
@@ -256,7 +271,7 @@ export class Film {
     const [a, b] = this.probeCams as [THREE.PerspectiveCamera, THREE.PerspectiveCamera];
     for (const [q, tt] of [[a, t0], [b, t1]] as [THREE.PerspectiveCamera, number][]) {
       q.aspect = w / H;
-      this.aim(q, handheld(shot.cam(tt), tt));
+      this.aim(q, handheld(shot.cam(tt), tt, this.tempo.hand));
     }
     let px = 0;
     for (const nx of [-0.8, 0, 0.8])
@@ -272,7 +287,7 @@ export class Film {
 
   private renderShot(i: number, t: number, weight: number) {
     const shot = this.shots[i]!;
-    const cam = handheld(shot.cam(t), t);
+    const cam = handheld(shot.cam(t), t, this.tempo.hand);
     this.aim(this.core.camera, cam);
     this.curT = t;
     this.act(i, t);

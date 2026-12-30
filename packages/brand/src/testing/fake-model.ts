@@ -1,7 +1,5 @@
 import type { ModelClient } from "@lore/ai";
-import { HOOK_SECONDS, HookStyleSchema, WORDS_PER_SECOND, type AudienceResearch, type BrandBrief } from "@lore/shared";
-
-const HOOK_STYLES = HookStyleSchema.options;
+import type { AudienceResearch, BrandBrief, ContentKind } from "@lore/shared";
 
 type Params = Parameters<ModelClient["messages"]["create"]>[0];
 type Message = Awaited<ReturnType<ModelClient["messages"]["create"]>>;
@@ -9,7 +7,7 @@ type Block = Message["content"][number];
 
 const text = (params: Params): string =>
   params.messages
-    .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
+    .flatMap((m) => (typeof m.content === "string" ? [m.content] : m.content.map((b) => (b.type === "text" ? b.text : JSON.stringify(b)))))
     .join("\n");
 
 const toolOf = (params: Params): string => {
@@ -28,12 +26,14 @@ export type FakeModelOptions = {
   breakFirst?: readonly string[];
 };
 
+const MAX_STORIES = 2;
+
 /** A line of exactly ten spoken words, so scripts land inside the word target. */
 const tenWords = (i: number, topic: string) => `${topic} step ${i + 1} uses exactly ten plain spoken words.`.replace(/\s+/g, " ");
 
 /**
  * A stand-in for Claude that answers every brand-mode request the way a good answer looks, by reading what was asked
- * (slots, word targets, lead formulas, sources). Its answers go through the real zod schemas and checks, so the flow
+ * (how many ideas, word targets, kinds, pages). Its answers go through the real zod schemas and checks, so the flow
  * is tested for real; what it cannot test is how good the real model's writing is.
  */
 export function fakeBrandModel(options: FakeModelOptions = {}): { client: ModelClient; calls: { tool: string; prompt: string }[] } {
@@ -74,6 +74,9 @@ export function fakeBrandModel(options: FakeModelOptions = {}): { client: ModelC
 }
 
 export const HISTORY_URL = "https://example.com/history-of-the-problem";
+const PROOF = "warm liquid holds a lot less gas than cold liquid";
+/** What the page every fake answer rests on says. */
+export const FAKE_PAGE_TEXT = `A true surprising story about soda. It turns out that ${PROOF}, and one man found out at his own party.`;
 
 /** Quotes "found" on the page every fake search returns, so they pass the real check. */
 export const FAKE_QUOTES: AudienceResearch["quotes"] = [
@@ -83,11 +86,10 @@ export const FAKE_QUOTES: AudienceResearch["quotes"] = [
 
 function breakIt(tool: string, input: unknown): unknown {
   const v = structuredClone(input) as Record<string, unknown>;
-  if (tool === "submit_script") v.lines = [{ line: "Too short." }];
-  if (tool === "submit_caption") v.caption = "";
   // A fact that cites a page that was never read: the real check catches it.
   if (tool === "submit_brief") v.facts = [{ fact: "It is sold in forty countries.", source: "https://never-read.example/page" }];
-  if (tool === "submit_calendar") (v.ideas as unknown[]).pop();
+  if (tool === "submit_ideas") v.ideas = (v.ideas as unknown[]).slice(0, 1);
+  if (tool === "submit_versions") v.versions = (v.versions as { hooks: unknown }[]).map((x) => ({ ...x, lines: [{ line: "Too short.", source: null }] }));
   return v;
 }
 
@@ -101,64 +103,43 @@ function answer(tool: string, prompt: string, options: FakeModelOptions): unknow
         throw new Error("fakeBrandModel needs a brief to answer submit_brief");
       })();
 
-    case "submit_calendar": {
-      const jobCount = [...prompt.matchAll(/^\d+\. .+ \(.+\)$/gm)].length;
-      const slots = [...prompt.matchAll(/^slot (\d+) \| [\d-]+ \| ([^|]+) \| pillar \d: (.+)$/gm)];
+    case "submit_ideas": {
+      const count = Number(prompt.match(/Give (\d+) ideas/)?.[1] ?? 1);
+      const kinds = [...prompt.matchAll(/^- (history_story|howto|explainer|build_in_public) \(/gm)].map((m) => m[1] as ContentKind);
+      const before = [...prompt.matchAll(/: idea \d+$/gm)].length;
       return {
-        ideas: slots.map((m) => ({
-          slot: Number(m[1]),
-          title: `${m[2]!.trim()}: idea ${m[1]}`,
-          idea: `A short video about ${m[3]!.trim().toLowerCase()} with one true, surprising detail, numbered ${m[1]}.`,
-          job: jobCount ? (Number(m[1]) % jobCount) + 1 : null,
-          hook: {
-            spoken: `Here is surprise number ${m[1]} for you`,
-            on_screen: `Surprise ${m[1]}`,
-            opening: `A person in the moment, scene number ${m[1]}`,
-            style: HOOK_STYLES[Number(m[1]) % HOOK_STYLES.length],
-          },
-        })),
+        ideas: Array.from({ length: count }, (_, i) => {
+          const n = before + i;
+          const other = kinds.filter((k) => k !== "history_story");
+          // At most two true stories, as the real model is asked for.
+          const kind = i < MAX_STORIES * kinds.length ? kinds[i % kinds.length]! : other[i % other.length]!;
+          const story = kind === "history_story";
+          return {
+            kind, pillar: (i % 3) + 1, title: `${kind}: idea ${n}`, idea: `Somebody has a party and one true surprising thing happens, numbered ${n}.`,
+            plan: `Beats for idea ${n}: the moment, one true detail, the product.`,
+            look_up: story ? "The true surprising soda story" : null, searches: story ? ["true surprising story soda"] : [], heard: prompt.includes("<heard>") && i === 0 ? 1 : null,
+          };
+        }),
       };
     }
 
-    case "submit_script": {
-      const length = Number(prompt.match(/Length: (\d+)s/)?.[1] ?? 40);
-      const words = Math.round(Math.max(length - HOOK_SECONDS, 10) * WORDS_PER_SECOND);
-      const count = Math.max(1, Math.round(words / 10));
-      const researched = /Research first with web search/.test(prompt);
-      // Stories and tips end on the product, as the prompt asks.
-      const plug = prompt.match(/End on the brand: name "([^"]+)"/)?.[1];
-      return {
-        lines: Array.from({ length: count }, (_, i) => ({
-          line: plug && i === count - 1 ? `People now reach for ${plug} in this exact moment.` : tenWords(i, "Soda"),
-          ...(researched ? { source_url: HISTORY_URL } : {}),
-        })),
-      };
+    case "submit_stories":
+      return { stories: [...prompt.matchAll(/<story number="(\d+)">[^]*?<title>(.+)<\/title>\n<idea>(.+)<\/idea>/g)].map((m) => ({ story: Number(m[1]), page: "S1", quote: PROOF, title: m[2], idea: m[3] })) };
+
+    case "submit_versions": {
+      const count = Math.max(1, Math.round(Number(prompt.match(/Aim for (\d+)/)?.[1] ?? 80) / 10));
+      const page = /<page id="S1">/.test(prompt) ? "S1" : null;
+      const name = options.brief?.name ?? "the brand";
+      const version = (label: string, spoken: string) => ({
+        name: label,
+        hooks: [{ spoken, on_screen: "Already flat" }, { spoken: "Who keeps drinking flat soda?", on_screen: "Flat again" }],
+        lines: Array.from({ length: count }, (_, i) => ({ line: i === count - 1 ? `People now reach for ${name} in this exact moment.` : tenWords(i, "Soda"), source: i === 0 ? page : null })),
+      });
+      return { versions: [version("The host", "It was fizzy an hour ago."), version("The guest", "My soda died at the party."), version("The bottle", "Every bottle has an enemy.")], best: "The guest", why_best: "It is the funniest." };
     }
 
-    case "submit_hooks": {
-      const [a, b] = [...prompt.matchAll(/Hooks A and B use "([^"]+)" and "([^"]+)"/g)][0]?.slice(1) ?? [];
-      const rest = ["Bold Claim", "Brand Question", "The Statistic", "Contrast", "Story Opener", "Mistake"].filter((f) => f !== a && f !== b);
-      const formulas = [a, b, ...rest.slice(0, 3)];
-      const spoken = [
-        "Nobody tells you this about soda",
-        "Would you drink a soda menu",
-        "Fifty cards and one pour",
-        "Soda was medicine once",
-        "You are pouring syrup wrong",
-      ];
-      return {
-        hooks: ["A", "B", "C", "D", "E"].map((letter, i) => ({
-          letter,
-          formula: formulas[i],
-          spoken: spoken[i],
-          on_screen: `Hook ${letter}`,
-          rubric: { stops_scroll: true, specific: i !== 4, surprise: true, keeps_promise: true, loops: i < 3 },
-        })),
-      };
-    }
-
-    case "submit_caption":
-      return { caption: "Which one would you pour first? Tell us below. #dirtysoda #recipes" };
+    case "submit_check":
+      return { proven: [...prompt.matchAll(/^(Line \d+|Hook|On screen) \[(S\d+)\]:/gm)].map((m) => ({ item: m[1], page: m[2], quote: PROOF })), fixes: [], warning: "" };
 
     case "submit_report": {
       const stats = JSON.parse(prompt.match(/<stats>\n([\s\S]*?)\n<\/stats>/)?.[1] ?? "{}") as { views?: number; posted?: number };

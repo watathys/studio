@@ -4,6 +4,8 @@ import {
   CatalogIdSchema,
   hookLettersOf,
   MIX,
+  PACE_RULES,
+  paceOfList,
   ShotListSchema,
   hookPart,
   type MusicTrack,
@@ -23,6 +25,8 @@ export type SoundProject = {
   idea: string;
   sfx: readonly SfxAsset[];
   music: readonly MusicTrack[];
+  /** What the user asked for after watching a draft. It comes before the choices the video would get on its own. */
+  request?: string;
 };
 
 export type PlanSoundOptions = {
@@ -44,8 +48,6 @@ export type PlanSoundResult = {
 /** Story formats loop, so the music has to as well. */
 export const isLoopFormat = (format: SoundProject["format"]) => format === "story";
 
-const MAX_SFX_BODY = 16;
-const MAX_SFX_HOOK = 5;
 const MIN_GAP_S = 0.15;
 
 const STING = /\b(sting(er)?|rimshot|rim shot|drum ?roll|trombone|ba-?dum|dun[ -]?dun|boing|riser|cymbal crash|womp|laugh ?track|applause)\b/i;
@@ -115,6 +117,9 @@ export function soundSystem(project: SoundProject): Anthropic.TextBlockParam[] {
 
 export function soundPrompt(project: SoundProject, list: ShotList, windows: readonly PunchWindow[]): string {
   const parts: Part[] = [...hookLettersOf(list).map(hookPart), "body"];
+  const pace = paceOfList(list);
+  const calm = pace === "calm";
+  const { maxSfx } = PACE_RULES[pace];
   return [
     `Project: ${project.title} (${project.format}${isLoopFormat(project.format) ? ", loops" : ""})`,
     `Idea: ${project.idea}`,
@@ -130,6 +135,9 @@ export function soundPrompt(project: SoundProject, list: ShotList, windows: read
     "## Shots (times are seconds from the start of the part)",
     ...list.shots.map(shotLine),
     "",
+    ...(calm ? [`This is a peaceful video. At most ${maxSfx.body} effects in the body and ${maxSfx.hook} in each hook, all soft and real (a page, a cup, a lamp). No whooshes, hits, buzzes or success chimes, and calm music.`, ""] : []),
+    ...(pace === "steady" ? [`This is an easy-going video. At most ${maxSfx.body} effects in the body and ${maxSfx.hook} in each hook, real sounds of what is on screen, and music that carries it along without pushing.`, ""] : []),
+    ...(project.request ? [`The user watched the draft and asked for this: "${project.request}". The music now is "${list.music.trackId}". Follow the request; keep what it does not mention close to how it was.`, ""] : []),
     "Choose the music and the sound effects now.",
   ].join("\n");
 }
@@ -137,6 +145,7 @@ export function soundPrompt(project: SoundProject, list: ShotList, windows: read
 /** Everything the zod schema cannot say: the ids exist, the times fit, the rules hold. */
 export function checkSound(sub: Submission, project: SoundProject, list: ShotList, windows: readonly PunchWindow[], canGenerate: boolean): string[] {
   const problems: string[] = [];
+  const { maxSfx } = PACE_RULES[paceOfList(list)];
   const shots = new Map(list.shots.map((s) => [s.id, s]));
   const sfx = new Map(project.sfx.map((a) => [a.id, a]));
   const track = project.music.find((m) => m.id === sub.music.trackId);
@@ -171,7 +180,7 @@ export function checkSound(sub: Submission, project: SoundProject, list: ShotLis
 
   for (const [punch, n] of chordsOn) if (n > 1) problems.push(`${n} chords on the punch line "${punch.text}" (a soft chord at most)`);
   for (const [part, n] of perPart) {
-    const max = part === "body" ? MAX_SFX_BODY : MAX_SFX_HOOK;
+    const max = part === "body" ? maxSfx.body : maxSfx.hook;
     if (n > max) problems.push(`${part} has ${n} effects; at most ${max}. Keep only the ones that matter`);
   }
 

@@ -7,12 +7,16 @@
 // Our own designs: no character of theirs is copied.
 import * as THREE from 'three';
 import { clamp01, rng } from './util';
+import { paint } from '../../flat/color';
+import { wearAt, type Wear, type WearAt } from '../../flat/wear';
+import type { Shape } from '../../flat/shapes';
+import { PAINTS } from '../world';
 
 export type Face = 'neutral' | 'smug' | 'determined' | 'angry' | 'laugh' | 'shock' | 'worried' | 'blow' | 'smirk' | 'sleepy';
-export type Hat = 'flatcap' | 'tophat' | 'cap' | 'beanie' | 'none';
+export type Hat = 'flatcap' | 'tophat' | 'cap' | 'beanie' | 'hardhat' | 'chef' | 'none';
 export type Arms = 'down' | 'hips' | 'point' | 'up' | 'lantern' | 'cross' | 'hammer' | 'blow' | 'belly' | 'flail' | 'coin' | 'shrug' | 'grope' | 'fan' | 'cough' | 'raise' | 'hang' | 'match' | 'knock' | 'hold' | 'sip' | 'offer' | 'stir' | 'batup';
 /** Calpis short: what a hand holds (drawn at the right hand for hold / sip / stir, between both hands for offer) */
-export type Prop = 'cup' | 'bottle' | 'bowl' | 'ladle' | 'chalk' | 'phone' | 'card' | 'cash' | 'bat';
+export type Prop = 'cup' | 'bottle' | 'bowl' | 'ladle' | 'chalk' | 'phone' | 'card' | 'cash' | 'bat' | 'own';
 /** Podium short: what a held phone shows (drawn facing the viewer, a cartoon convention) */
 export type Screen = 'dark' | 'star1' | 'text' | 'stars5' | 'call' | 'typing';
 
@@ -49,6 +53,8 @@ export interface CastSpec {
   eyeGap?: number;
   eyeScale?: number;
   seed?: number;
+  /** hair, furs or armour drawn for one video */
+  worn?: Wear;
 }
 
 export interface Pose {
@@ -83,6 +89,9 @@ export interface Pose {
 }
 
 const INK = '#141016';
+const CHEST = 110; // from a hand at the chest up to the chin
+const NECK = 0.535; // above this much of the canvas there is only the head
+const OWN = 1.25; // a drawn thing is made for a body of 650; this one is 832, with bigger hands
 const SKIN = '#fbf9f4';
 const W = 512;
 const H = 1024;
@@ -94,6 +103,7 @@ const HEAD_R = 150;
 const HEAD_Y = 318;
 const T_TOP = 452;
 const T_BOT = 690;
+const BESIDE: [number, number, number, number] = [160, T_BOT - 40, 186, T_TOP + 130];
 
 const vert = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
@@ -106,6 +116,8 @@ export class Actor {
   private tex: THREE.CanvasTexture;
   private cloth: CanvasPattern;
   readonly height: number;
+  /** prop 'own': the shapes of a thing drawn for this video, round the hand */
+  own: readonly Shape[] | null = null;
   private last = '';
 
   constructor(readonly spec: CastSpec) {
@@ -125,14 +137,14 @@ export class Actor {
     const geo = new THREE.PlaneGeometry(width, this.height);
     geo.translate(0, this.height / 2 - this.height * ((H - FEET) / H), 0);
     this.colorMat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: this.tex }, uTint: { value: new THREE.Color(1, 1, 1) }, uRim: { value: new THREE.Color(0, 0, 0) }, uRimSide: { value: 1 } },
+      uniforms: { map: { value: this.tex }, uTint: { value: new THREE.Color(1, 1, 1) }, uRim: { value: new THREE.Color(0, 0, 0) }, uRimSide: { value: 1 }, uFrom: { value: 0 } },
       vertexShader: vert,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map; uniform vec3 uTint; uniform vec3 uRim; uniform float uRimSide;
+        uniform sampler2D map; uniform vec3 uTint; uniform vec3 uRim; uniform float uRimSide; uniform float uFrom;
         varying vec2 vUv;
         void main() {
           vec4 c = texture2D(map, vUv);
-          if (c.a < 0.5) discard;
+          if (c.a < 0.5 || vUv.y < uFrom) discard;
           // the canvas is sRGB: the sampler hands back linear colour already
           float side = uRimSide > 0.0 ? vUv.x : 1.0 - vUv.x;
           float rim = smoothstep(0.5, 0.9, side) * 0.7 + 0.2;
@@ -145,10 +157,10 @@ export class Actor {
       side: THREE.DoubleSide,
     });
     this.normalMat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: this.tex } },
+      uniforms: { map: { value: this.tex }, uFrom: { value: 0 } },
       vertexShader: vert,
-      fragmentShader: /* glsl */ `uniform sampler2D map; varying vec2 vUv;
-        void main() { if (texture2D(map, vUv).a < 0.5) discard; gl_FragColor = vec4(0.5, 0.5, 1.0, 1.0); }`,
+      fragmentShader: /* glsl */ `uniform sampler2D map; uniform float uFrom; varying vec2 vUv;
+        void main() { if (texture2D(map, vUv).a < 0.5 || vUv.y < uFrom) discard; gl_FragColor = vec4(0.5, 0.5, 1.0, 1.0); }`,
       side: THREE.DoubleSide,
     });
     this.mesh = new THREE.Mesh(geo, this.colorMat);
@@ -185,9 +197,19 @@ export class Actor {
     this.blob.position.set(x, y + 0.02, z + 0.03);
     const c = camera.position;
     this.mesh.rotation.set(0, Math.atan2(c.x - x, c.z - z), 0);
+    this.mesh.castShadow = true;
+    for (const m of [this.colorMat, this.normalMat]) m.uniforms.uFrom!.value = 0;
     this.mesh.scale.x = flip ? -1 : 1;
     this.mesh.visible = true;
     this.blob.visible = true;
+  }
+
+  /** On their side, the head to the left; the rest is under the covers. */
+  lie() {
+    this.mesh.rotation.z = Math.PI / 2;
+    this.mesh.castShadow = false;
+    this.blob.visible = false;
+    for (const m of [this.colorMat, this.normalMat]) m.uniforms.uFrom!.value = NECK;
   }
 
   hide() {
@@ -266,7 +288,7 @@ export class Actor {
   }
 
   draw(p: Pose) {
-    const key = JSON.stringify(p) + this.bottleWord + this.screen + this.batAngle.toFixed(2);
+    const key = JSON.stringify(p) + (p.prop === 'own' ? this.ownId() : '') + this.bottleWord + this.screen + this.batAngle.toFixed(2);
     if (key === this.last) return;
     this.last = key;
     const c = this.ctx;
@@ -284,6 +306,9 @@ export class Actor {
     c.translate(0, -FEET);
     const soot = clamp01(p.soot ?? 0);
     const belly = s.belly ?? 0;
+
+    const chest: WearAt = { x: 0, y: T_TOP + 4, kx: 1 + belly * 0.3, ky: 1.16 };
+    this.shapes(wearAt(s.worn?.back, chest));
 
     // legs: ink sticks, a little bend; walking swings them
     const legX = 38 + belly * 8;
@@ -404,8 +429,10 @@ export class Actor {
           return [side * 112, T_BOT - 36, side * 122, T_TOP + 120];
       }
     };
+    // a drawn thing taller than the chest is held low, out to the side, and over the head: at the chest the chin hides it
+    const tall = p.prop === 'own' && !!this.own && -Math.min(...this.own.flatMap((s) => s.p.map(([, y]) => y))) * OWN > CHEST;
     const drawArm = (side: number) => {
-      let [hx, hy, ex, ey] = handOf(side);
+      let [hx, hy, ex, ey] = tall && side > 0 ? BESIDE : handOf(tall ? -1 : side, tall ? 'down' : arms);
       const k = p.armsFrom !== undefined ? clamp01(p.armsK ?? 1) : 1;
       if (k < 1) {
         const [hx0, hy0, ex0, ey0] = handOf(side, p.armsFrom);
@@ -430,11 +457,11 @@ export class Actor {
       if (side > 0 && arms === 'hammer') this.hammer(hx, hy, Math.sin(ph * Math.PI * 2));
       if (side > 0 && arms === 'knock') this.hammer(hx, hy, 0, -0.35 + 2.55 * ((1 - Math.sin(ph * Math.PI * 2)) / 2), 1.3);
       if (side > 0 && arms === 'coin') this.coins(hx, hy, p.coinMark ?? '');
-      if (side > 0 && p.prop && (k > 0.5 || p.armsFrom === undefined)) this.prop(p.prop, arms === 'offer' ? 0 : hx, hy, arms);
+      if (side > 0 && p.prop && (k > 0.5 || p.armsFrom === undefined)) this.prop(p.prop, arms === 'offer' && !tall ? 0 : hx, hy, arms);
       if (side > 0 && (arms === 'match' || (p.armsFrom === 'match' && k < 0.5))) this.match(hx, hy, arms === 'match' ? ph : 1);
     };
     // a hand at the face (fanning, coughing) is drawn over the head; the other arm hangs behind the torso
-    const late = arms === 'fan' || arms === 'cough' || arms === 'hang' || arms === 'match' || arms === 'sip' || arms === 'batup'; // 'hang' lifts the lantern over the hat brim; the match's flame rises past the face
+    const late = tall || arms === 'fan' || arms === 'cough' || arms === 'hang' || arms === 'match' || arms === 'sip' || arms === 'batup'; // 'hang' lifts the lantern over the hat brim; the match's flame rises past the face
     const front = !late && arms !== 'down' && arms !== 'point' && arms !== 'lantern' && arms !== 'hammer' && arms !== 'blow';
     if (late) drawArm(-1);
     else if (!front) {
@@ -555,6 +582,7 @@ export class Actor {
         c.stroke();
       }
     }
+    this.shapes(wearAt(s.worn?.body, chest));
     if (front) {
       drawArm(-1);
       drawArm(1);
@@ -679,6 +707,7 @@ export class Actor {
     c.stroke();
     if (s.bob) this.bobHair(turn);
     else if (s.hat === 'none' && s.hairStyle && s.hairStyle !== 'tuft') this.hairTop(s.hairStyle, turn, headPath);
+    this.shapes(wearAt(s.worn?.head, { x: 0, y: 0, kx: HEAD_R / 100, ky: HEAD_R / 118 }));
     this.face(p, turn, 0); // ink lines stay ink: the soot is smudges now, the face stays light
     this.hat(turn, soot);
     c.restore();
@@ -1079,6 +1108,22 @@ export class Actor {
         c.fill();
         break;
       }
+      case 'hardhat': {
+        const dome = () => { c.beginPath(); c.moveTo(-HEAD_R + 6, -48); c.bezierCurveTo(-HEAD_R + 4, -212, HEAD_R - 4, -212, HEAD_R - 6, -48); c.closePath(); };
+        tone(s.hatColor, -HEAD_R, -190, HEAD_R, -40, dome, 0.5);
+        const ridge = () => { c.beginPath(); c.roundRect(-20 + turn * 30, -186, 40, 136, 16); };
+        tone(s.hatColor, -20, -186, 20, -50, ridge, 0.4);
+        const brim = () => { c.beginPath(); c.ellipse(turn * 24, -46, HEAD_R + 22, 21, 0, 0, Math.PI * 2); };
+        tone(s.hatColor, -HEAD_R - 20, -66, HEAD_R + 20, -24, brim, 0.4);
+        break;
+      }
+      case 'chef': {
+        const puff = () => { c.beginPath(); c.moveTo(-104, -100); c.bezierCurveTo(-190, -150, -150, -262, -72, -236); c.bezierCurveTo(-46, -296, 46, -296, 72, -236); c.bezierCurveTo(150, -262, 190, -150, 104, -100); c.closePath(); };
+        tone(s.hatColor, -160, -280, 160, -90, puff, 0.3);
+        const band = () => { c.beginPath(); c.roundRect(-112, -124, 224, 78, 12); };
+        tone(s.hatColor, -112, -124, 112, -46, band, 0.2);
+        break;
+      }
       case 'beanie': {
         const b = () => {
           c.beginPath();
@@ -1296,8 +1341,43 @@ export class Actor {
     c.restore();
   }
 
+  private ids = new WeakMap<object, number>();
+  private count = 0;
+  private ownId(): number {
+    if (!this.own) return 0;
+    const id = this.ids.get(this.own) ?? ++this.count;
+    this.ids.set(this.own, id);
+    return id;
+  }
+  /** A thing drawn for this video: its shapes in the film's paint, inked like the cast. */
+  private ownProp(x: number, y: number) {
+    const c = this.ctx;
+    c.save();
+    c.translate(x, y);
+    c.scale(OWN, OWN);
+    this.shapes(this.own ?? []);
+    c.restore();
+  }
+  /** Flat shapes in the film's paint, inked like the cast. */
+  private shapes(list: readonly Shape[]) {
+    if (!list.length) return;
+    const c = this.ctx;
+    c.save();
+    c.lineJoin = 'round';
+    for (const s of list) {
+      c.beginPath();
+      s.p.forEach(([u, v], i) => (i ? c.lineTo(u, v) : c.moveTo(u, v)));
+      c.closePath();
+      if (s.line !== 0) { c.strokeStyle = INK; c.lineWidth = 14; c.stroke(); }
+      c.fillStyle = paint(PAINTS, s.c);
+      c.fill();
+    }
+    c.restore();
+  }
+
   /** Calpis short: held props, drawn in the cast's ink style */
   private prop(kind: Prop, x: number, y: number, arms: Arms) {
+    if (kind === 'own') return this.ownProp(x, y);
     const c = this.ctx;
     c.save();
     c.strokeStyle = INK;

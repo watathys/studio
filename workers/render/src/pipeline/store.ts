@@ -1,10 +1,25 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { HookLetterSchema, JobProgressSchema, RenderJobPayloadSchema, QaJobPayloadSchema, type Database, type HookLetter } from "@lore/shared";
+import { filmLookOf, FilmLookSchema, HookLetterSchema, JobProgressSchema, RenderJobPayloadSchema, QaJobPayloadSchema, type Database, type HookLetter } from "@lore/shared";
 import type { PipelineStore } from "./run-pipeline";
 
 const fail = (what: string, error: { message: string }): never => {
   throw new Error(`${what}: ${error.message}`);
 };
+
+/** The film marker of a saved shot list, or null for one that is drawn. */
+function filmOf(json: unknown) {
+  const film = (json as { film?: { look?: unknown; hook?: unknown } } | null | undefined)?.film;
+  const look = FilmLookSchema.safeParse(film?.look);
+  const hook = HookLetterSchema.safeParse(film?.hook);
+  return look.success && hook.success ? { look: look.data, hook: hook.data } : null;
+}
+
+async function styleSlug(db: SupabaseClient<Database>, styleVersionId: string | null): Promise<string | null> {
+  if (!styleVersionId) return null;
+  const { data: version } = await db.from("style_versions").select("style_id").eq("id", styleVersionId).maybeSingle();
+  const { data: style } = version ? await db.from("styles").select("slug").eq("id", version.style_id).maybeSingle() : { data: null };
+  return style?.slug ?? null;
+}
 
 export function supabasePipelineStore(db: SupabaseClient<Database>): PipelineStore {
   return {
@@ -37,10 +52,38 @@ export function supabasePipelineStore(db: SupabaseClient<Database>): PipelineSto
     async hookLetters(projectId, version) {
       const { data, error } = await db.from("shot_lists").select("json").eq("project_id", projectId).eq("version", version).maybeSingle();
       if (error) fail("read the shot list", error);
+      const film = filmOf(data?.json);
+      if (film) return [film.hook];
       const lengths = (data?.json as { hookLength?: Record<string, unknown> } | null)?.hookLength ?? {};
       const letters = HookLetterSchema.options.filter((l) => lengths[l] !== undefined);
       if (letters.length === 0) throw new Error(`Shot list version ${version} has no hooks.`);
       return letters;
+    },
+
+    async chosenHook(projectId) {
+      const { data, error } = await db.from("brand_items").select("chosen_hook").eq("project_id", projectId).maybeSingle();
+      if (error) fail("find the chosen hook", error);
+      return HookLetterSchema.safeParse(data?.chosen_hook).data ?? null;
+    },
+
+    async filmFacts(projectId) {
+      const [project, list, render] = await Promise.all([
+        db.from("projects").select("style_version_id").eq("id", projectId).single(),
+        db.from("shot_lists").select("version, json").eq("project_id", projectId).order("version", { ascending: false }).limit(1).maybeSingle(),
+        db.from("jobs").select("status, payload").eq("project_id", projectId).eq("type", "render").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      if (project.error) fail("load the project", project.error);
+      if (list.error) fail("find the shot list", list.error);
+      if (render.error) fail("find the last render", render.error);
+      const newest = RenderJobPayloadSchema.safeParse(render.data?.payload).data;
+      const work = newest?.kind === "draft" ? newest.film : undefined;
+      return {
+        look: filmLookOf(await styleSlug(db, project.data!.style_version_id)),
+        version: list.data?.version ?? 0,
+        film: filmOf(list.data?.json),
+        specAd: Boolean((list.data?.json as { ad?: unknown } | null | undefined)?.ad),
+        buildFailed: work?.do === "build" && render.data!.status !== "succeeded",
+      };
     },
 
     async setProjectStatus(projectId, status) {
@@ -91,6 +134,22 @@ export function supabasePipelineStore(db: SupabaseClient<Database>): PipelineSto
           : { status: "failed" as const, result: { error: outcome.error } };
       const { error } = await db.from("jobs").update({ ...patch, finished_at: new Date().toISOString() }).eq("id", jobId);
       if (error) fail("finish the step", error);
+    },
+
+    async closePlanJob(jobId) {
+      const { data: job, error } = await db.from("jobs").select("project_id, created_at").eq("id", jobId).eq("type", "plan").maybeSingle();
+      if (error) fail("load the plan job", error);
+      if (!job) throw new Error(`job ${jobId} is not a plan job`);
+      const newer = await db.from("jobs").select("id").eq("project_id", job.project_id).eq("type", "plan").gt("created_at", job.created_at).limit(1);
+      if (newer.error) fail("look for a newer plan job", newer.error);
+      const superseded = (newer.data?.length ?? 0) > 0;
+      const now = new Date().toISOString();
+      // Only from queued, so two runs cannot both go on.
+      const patch = superseded ? { status: "canceled" as const, finished_at: now } : { status: "succeeded" as const, attempts: 1, started_at: now, finished_at: now, result: { film: true } };
+      const { data: won, error: closeError } = await db.from("jobs").update(patch).eq("id", jobId).eq("status", "queued").select("id");
+      if (closeError) fail("close the plan job", closeError);
+      if (superseded) return "superseded";
+      return won?.length ? "done" : "skipped";
     },
 
     async cancelQueuedJob(jobId, message) {

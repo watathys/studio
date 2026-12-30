@@ -31,7 +31,6 @@ export const LAMP: Readonly<Record<Light, string>> = { day: "255,232,200", golde
 
 export const CAPTION = { y: 0.787, size: 74 / 1920, active: 1.06, outline: 6, maxWords: 4, maxChars: 22 } as const;
 export const TITLE = {
-  y: 250, size: 102, stagger: 1.3,
-  slam: { f: [0, 3, 5, 8, 11], scale: [2.6, 1, 0.7, 1.08, 1], opacity: [0.35, 1, 1, 1, 1], blur: [6, 0, 0, 0, 0] },
+  y: 250, size: 102,
 } as const;
 export const glow = (c: string): string => `0 0 6px ${c}aa, 0 0 18px ${c}66, 0 0 42px ${c}33`;

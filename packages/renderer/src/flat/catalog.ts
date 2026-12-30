@@ -30,13 +30,13 @@ const CALM_MOVES: CatalogEntry[] = [
   { id: "swoop", description: "A soft slanting drift, down and across; the most movement this style has." },
 ];
 
-export const flatCatalog = (sets: readonly CatalogEntry[], characters: readonly CatalogEntry[], pace: Pace = "lively"): StyleCatalog => ({
+export const flatCatalog = (sets: readonly CatalogEntry[], characters: readonly CatalogEntry[], pace: Pace = "lively", moreProps: readonly CatalogEntry[] = []): StyleCatalog => ({
   sets: sets.map(entry),
   lights: LANTERN_PRO_LIGHTS,
   characters: characters.map(entry),
   poses: LANTERN_PRO_POSES,
   faces: LANTERN_PRO_FACES,
-  props: PROPS.map(entry),
+  props: [...PROPS, ...moreProps].map(entry),
   crowds: CROWDS.map(entry),
   cameraMoves: pace === "calm" ? CALM_MOVES : CAMERA_MOVES,
 });

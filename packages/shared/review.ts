@@ -24,8 +24,12 @@ export type ReviewNote = {
   renderId: string;
   hook: HookLetter;
   frame: number;
+  /** The point it is about, or the middle of the circle: 0..1 of the frame. */
   x: number;
   y: number;
+  /** The size of the circle, 0..1 of the frame. Null for a pin; the whole frame (1 by 1) for a note about no place in particular. */
+  w: number | null;
+  h: number | null;
   shotId: string;
   objectId: string | null;
   note: string;
@@ -51,6 +55,20 @@ export const HitQuerySchema = z.object({
   x: z.coerce.number().min(0).max(1),
   y: z.coerce.number().min(0).max(1),
 });
+
+/** A circle on the frame: its middle and its size, all 0..1 of the frame. */
+export type Circle = { x: number; y: number; w: number; h: number };
+
+/** "Add a note" in a brand's Review: the circle, on which frame of which render. */
+export const CircleNoteSchema = HitQuerySchema.extend({
+  w: z.number().gt(0).max(1),
+  h: z.number().gt(0).max(1),
+});
+export type CircleNoteInput = z.input<typeof CircleNoteSchema>;
+
+/** For a note that is not about one place in the picture. */
+export const WHOLE_FRAME: Readonly<Circle> = { x: 0.5, y: 0.5, w: 1, h: 1 };
+export const isWholeFrame = (c: { w: number | null; h: number | null }): boolean => c.w === 1 && c.h === 1;
 
 export const NoteTextSchema = z.string().trim().min(1, "Write what should change.").max(2000, "Keep a note under 2000 characters.");
 
@@ -102,6 +120,21 @@ export function formatTime(frame: number, fps: number): string {
 export function normalizePoint(clientX: number, clientY: number, box: { left: number; top: number; width: number; height: number }): { x: number; y: number } {
   const clamp = (v: number) => Math.max(0, Math.min(1, v));
   return { x: clamp(box.width > 0 ? (clientX - box.left) / box.width : 0), y: clamp(box.height > 0 ? (clientY - box.top) / box.height : 0) };
+}
+
+/** Smaller than this (a part of the frame) and it was a click, not a circle. */
+const MIN_DRAWN = 0.02;
+/** A circle is never drawn smaller than this, so there is something to see. */
+const MIN_CIRCLE = 0.06;
+
+/** The circle around a line drawn by hand, or null when it was only a click. */
+export function circleAround(points: readonly { x: number; y: number }[]): Circle | null {
+  if (points.length < 2) return null;
+  const span = (values: number[]) => ({ low: Math.min(...values), high: Math.max(...values) });
+  const [x, y] = [span(points.map((p) => p.x)), span(points.map((p) => p.y))];
+  if (x.high - x.low < MIN_DRAWN && y.high - y.low < MIN_DRAWN) return null;
+  const size = (s: { low: number; high: number }) => Math.max(MIN_CIRCLE, s.high - s.low);
+  return { x: (x.low + x.high) / 2, y: (y.low + y.high) / 2, w: size(x), h: size(y) };
 }
 
 // ------------------------------------------------------------------- shots --

@@ -9,6 +9,11 @@ export const HOOK_SECONDS = 3;
 
 export const HOOK_MAX_SPOKEN_WORDS = 10;
 export const HOOK_MAX_ON_SCREEN_WORDS = 6;
+/**
+ * For hooks the head writer makes for a brand. The hooks that did best on the owner's channel had 11 to 25 words, about
+ * 7 seconds. The video follows the recorded voice, so a longer hook only makes it a little longer.
+ */
+export const TEAM_HOOK_MAX_SPOKEN_WORDS = 25;
 
 export const countWords = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
 

@@ -1,7 +1,6 @@
 // LOCAL TESTING ONLY. A sample business for the dev test user, so every brand screen has something real to show:
-// an approved Brand Brief, a calendar from three weeks ago to five weeks ahead (posted, scheduled, waiting for
-// approval, stopped, ideas, one dropped), two videos in the approval queue with scripts and five hooks each, and last
-// month's report. Used by dev-seed.mts.
+// an approved Brand Brief, video ideas (one rejected), two scripts to read with five hooks each, videos on the calendar
+// (posted, scheduled, finished without a day), and last month's report. Used by dev-seed.mts.
 //
 // It is rebuilt on every run so its dates stay relative to today. Everything is named "Sample · …" and removed by
 // `pnpm dev:seed --remove`. The numbers are made up.
@@ -13,6 +12,7 @@ const PROJECT_PREFIX = "Sample · Cramcast · ";
 const DAY = 86_400_000;
 const POST_HOUR_UTC = 18; // Europe/London in winter
 const POST_WEEKDAYS = [1, 3, 5]; // Mon, Wed, Fri
+const IDEAS_SHOWN = 8;
 
 const BRIEF = BrandBriefSchema.parse({
   name: "Cramcast",
@@ -25,7 +25,6 @@ const BRIEF = BrandBriefSchema.parse({
     { name: "Building Cramcast", description: "What we shipped this week, what broke, and what students told us." },
   ],
   tone: "Warm, quick and a little dry. Talks like a friend a year ahead of you, never like a textbook.",
-  words_to_avoid: ["revolutionary", "game-changing", "hack", "guaranteed"],
   claims_to_avoid: ["Promising better grades or exam results", "Saying Cramcast replaces lectures or reading"],
   facts: [
     { fact: "Cramcast turns a PDF or notes into a podcast of five to fifteen minutes.", source: null },
@@ -76,11 +75,11 @@ const HOOKS = (spoken: string, on_screen: string) => [
 
 const FORMAT: Record<ContentKind, string> = { history_story: "story", howto: "howto", explainer: "explainer", build_in_public: "brand" };
 
-/** Mon/Wed/Fri at the post time, from three weeks ago to five weeks ahead. */
+/** Mon/Wed/Fri at the post time, over the last three weeks and the next one. */
 function slots(now: number): Date[] {
   const start = new Date(now - 21 * DAY);
   start.setUTCHours(POST_HOUR_UTC, 0, 0, 0);
-  return Array.from({ length: 56 }, (_, i) => new Date(start.getTime() + i * DAY)).filter((d) => POST_WEEKDAYS.includes(d.getUTCDay()));
+  return Array.from({ length: 28 }, (_, i) => new Date(start.getTime() + i * DAY)).filter((d) => POST_WEEKDAYS.includes(d.getUTCDay()));
 }
 
 function check<T>(r: { data: T; error: { message: string } | null }, what: string): T {
@@ -111,7 +110,7 @@ export async function seedBrand(db: SupabaseClient, userId: string): Promise<str
   const brand = check(
     await db
       .from("brands")
-      .insert({ workspace_id: ws.id, created_by: userId, name: NAME, source_kind: "website", source_url: "https://cramcast.example", style_version_id: version.id, posts_per_week: 3, post_time: "18:00", timezone: "Europe/London", auto_post: false })
+      .insert({ workspace_id: ws.id, created_by: userId, name: NAME, source_kind: "website", source_url: "https://cramcast.example", style_version_id: version.id, post_time: "18:00", timezone: "Europe/London" })
       .select("id")
       .single(),
     "insert brand",
@@ -126,24 +125,29 @@ export async function seedBrand(db: SupabaseClient, userId: string): Promise<str
     "insert brief",
   );
 
-  // Past slots are posted; the first two ahead wait for approval; the next is scheduled; one stopped; then ideas.
+  // Past days are posted and the next one is scheduled; the rest have no day: a finished one, two scripts, then ideas.
   const dates = slots(now);
-  const firstAhead = dates.findIndex((d) => d.getTime() > now);
   const reviewTitles = ["Turn a lecture into a 5-minute pod", "What Cramcast does with your PDF"];
   const others = IDEAS.filter((x) => !reviewTitles.includes(x.title));
-  let next = 0;
-  const rows = dates.map((d, i) => {
-    const ahead = i - firstAhead;
-    const idea = ahead === 0 || ahead === 1 ? IDEAS[0]! : others[next++ % others.length]!;
-    const status =
-      ahead < 0 ? (ahead === -1 ? "needs_attention" : "posted") : ahead <= 1 ? "in_review" : ahead === 2 ? "scheduled" : ahead === 7 ? "skipped" : "idea";
-    const reviewTitle = ahead === 0 || ahead === 1 ? reviewTitles[ahead]! : null;
-    const it = reviewTitle ? IDEAS.find((x) => x.title === reviewTitle)! : idea;
+  const past = dates.filter((d) => d.getTime() <= now);
+  const upcoming = dates.find((d) => d.getTime() > now)!;
+  const plan: { status: "posted" | "scheduled" | "finished" | "in_review" | "idea" | "skipped"; at: Date | null }[] = [
+    ...past.map((at) => ({ status: "posted" as const, at })),
+    { status: "scheduled", at: upcoming },
+    { status: "finished", at: null },
+    ...reviewTitles.map(() => ({ status: "in_review" as const, at: null })),
+    ...Array.from({ length: IDEAS_SHOWN }, () => ({ status: "idea" as const, at: null })),
+    { status: "skipped", at: null },
+  ];
+  const isMade = (status: string) => ["posted", "scheduled", "finished"].includes(status);
+  const rows = plan.map(({ status, at }, slot) => {
+    const title = status === "in_review" ? reviewTitles[plan.slice(0, slot).filter((p) => p.status === "in_review").length] : null;
+    const it = IDEAS.find((x) => x.title === title) ?? others[slot % others.length]!;
     return {
       brand_id: brand.id,
       brief_id: brief.id,
-      slot: i,
-      scheduled_for: d.toISOString(),
+      slot,
+      scheduled_for: at?.toISOString() ?? null,
       kind: it.kind,
       pillar: it.pillar,
       title: it.title,
@@ -151,17 +155,16 @@ export async function seedBrand(db: SupabaseClient, userId: string): Promise<str
       hook_draft: { spoken: it.spoken, on_screen: it.on_screen },
       length_s: 40,
       status,
-      hook_spoken: status === "posted" || status === "scheduled" ? it.spoken : null,
-      hook_formula: status === "posted" || status === "scheduled" ? "Big claim" : null,
-      chosen_hook: status === "posted" || status === "scheduled" ? "A" : null,
-      caption: status === "idea" || status === "skipped" ? "" : `${it.title}. Made with Cramcast.`,
-      note: status === "needs_attention" ? "The quality check flagged a word on screen that your brief avoids. Look at it before it posts." : null,
-      posted_at: status === "posted" ? d.toISOString() : null,
+      hook_spoken: isMade(status) ? it.spoken : null,
+      hook_formula: isMade(status) ? "Big claim" : null,
+      chosen_hook: isMade(status) ? "A" : null,
+      caption: status === "idea" || status === "skipped" ? "" : "",
+      posted_at: status === "posted" ? at!.toISOString() : null,
     };
   });
   const items = check(await db.from("brand_items").insert(rows).select("id, title, kind, pillar, status, scheduled_for, hook_spoken"), "insert items") ?? [];
 
-  // The two in review get a project with a script and five hooks, the way "Make this week" leaves them.
+  // The two in review get a project with a script and five hooks, the way the writer leaves them.
   for (const item of items.filter((i) => i.status === "in_review")) {
     const idea = IDEAS.find((x) => x.title === item.title)!;
     const project = check(

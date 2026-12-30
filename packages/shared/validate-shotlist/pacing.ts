@@ -1,11 +1,11 @@
 import { hookLettersOf, hookPart, type Part } from "../schemas/shotlist/parts";
-import { aimSeconds, PACE_RULES, paceOf } from "../pace";
+import { aimSeconds, PACE_RULES, paceOfList } from "../pace";
 import type { ShotList } from "../schemas/shotlist/shotlist";
 import { EPS, fmt } from "./helpers";
 import type { PartShots, ShotListError } from "./types";
 
 export const BODY_MIN_SHOT_S = 0.5;
-/** A hook stays in one world. How many cuts it has, and the pace of the body, depend on the style: see pace.ts. */
+/** A hook stays in one world. How many cuts it has, and the pace of the body, depend on the pace: see pace.ts. */
 export const HOOK_MAX_SETS = 2;
 /** A cut lands 0-3 frames before the word it belongs to (reactions land on their word). */
 export const CUT_LEAD_FRAMES = 3;
@@ -17,7 +17,7 @@ const wordsOf = (list: ShotList, part: Part) =>
 
 export function checkPacing(list: ShotList, parts: PartShots): ShotListError[] {
   const errors: ShotListError[] = [];
-  const pace = paceOf(list.style);
+  const pace = paceOfList(list);
   const { aim: aimed, avg: allowed, hookShots } = PACE_RULES[pace];
 
   // Body pace.
@@ -53,7 +53,7 @@ export function checkPacing(list: ShotList, parts: PartShots): ShotListError[] {
       errors.push({
         rule: "hook-shot-count",
         shots: shots.map((s) => s.id),
-        message: `${part} has ${shots.length} shots; a hook is ${hookShots[0]}-${hookShots[1]} ${pace === "calm" ? "unhurried shots" : "quick cuts"}.`,
+        message: `${part} has ${shots.length} shots; a hook is ${hookShots[0]}-${hookShots[1]} ${pace === "lively" ? "quick cuts" : "unhurried shots"}.`,
       });
     }
     const sets = [...new Set(shots.map((s) => s.set))];

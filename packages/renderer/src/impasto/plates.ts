@@ -7,8 +7,10 @@ import { figureParts, type FigureSpec } from "../flat/figure";
 import { BLOCK } from "../flat/fonts";
 import { foregroundOf } from "../flat/foreground";
 import { bounds, hash, type Pt } from "../flat/geom";
-import { PROP_UNIT, type FlatShot } from "../flat/plan";
-import type { Shape } from "../flat/shapes";
+import { clothed, dressFigure, looksLike } from "../flat/dress";
+import { PROP_UNIT, type FlatCast, type FlatShot } from "../flat/plan";
+import type { FlatProp } from "../flat/props";
+import { box, type Shape } from "../flat/shapes";
 import { fitText, measurer } from "../flat/text";
 import { CAST_BY_ID, EXTRAS } from "./cast";
 import type { Affine, Batch, Impasto } from "./engine";
@@ -29,7 +31,7 @@ const STANDING = gestureOf("rest", "neutral");
 export interface Painted { strokes: Batch; base: WebGLTexture; region: Region; /** fine marks laid over the strokes: the eyes */ top?: WebGLTexture }
 /** One line of a sign, about its own middle. */
 export interface Line { tex: WebGLTexture; w: number; h: number; x: number; y: number }
-export interface Plates { shot: FlatShot; back: Painted; mid: Painted | null; props: Painted[]; lines: Line[]; near: Painted | null; /** background people, painted once: they bob like paper puppets */ extras: Painted[]; /** how large people get on screen */ zoom: number }
+export interface Plates { shot: FlatShot; back: Painted; mid: Painted | null; /** furniture in front of the people */ front: Painted | null; props: Painted[]; lines: Line[]; near: Painted | null; /** background people, painted once: they bob like paper puppets */ extras: Painted[]; /** how large people get on screen */ zoom: number }
 
 /** Everything the layer's camera sees during the shot. */
 function seen(shot: FlatShot, depth: number): { region: Region; zoom: number } {
@@ -66,7 +68,7 @@ export class Painter {
 
   free(p: Plates): void {
     const drop = (q: Painted | null) => { if (q) this.drop(q); };
-    [p.back, p.mid, p.near, ...p.props, ...p.extras].forEach(drop);
+    [p.back, p.mid, p.front, p.near, ...p.props, ...p.extras].forEach(drop);
     p.lines.forEach((l) => this.gl.freeTexture(l.tex));
   }
 
@@ -79,6 +81,7 @@ export class Painter {
       shot,
       back: this.back(shot, far.region, far.zoom),
       mid: shot.set.mid.length || shot.set.board?.layer === "mid" ? this.layer(shot, near.region, near.zoom) : null,
+      front: shot.set.front?.length ? this.front(shot, stage.region, stage.zoom) : null,
       extras: shot.extras.map((e, i) => this.figure(EXTRAS[e.who]!, STANDING, e.facing, undefined, (c) => mix(tone(c, t, 0.9), scale(t.tint, 0.5), 0.15), (stage.zoom * e.h) / PROP_UNIT, shot.seed + i * 31)),
       props: shot.props.map((p, i) => this.shapes(p.def.draw(), stage.zoom * p.k, (s) => (s.lit ? paint(PALETTE, s.c) : tone(paint(PALETTE, s.c), t, 0.6)), shot.seed + 900 + i)),
       lines: this.sign(shot, near.zoom),
@@ -88,12 +91,12 @@ export class Painter {
   }
 
   /** One drawing of one of the cast, in their own units: feet at (0, 0). */
-  actor(shot: FlatShot, char: string, a: Actor, holds: string | undefined, zoom: number, seed: number): Painted | null {
-    const def = CAST_BY_ID[char];
-    return def ? this.figure(def.spec, a.g, a.facing, holds, (q) => tone(q, TONES[shot.light], 0.45), zoom, seed, a.look) : null;
+  actor(shot: FlatShot, who: FlatCast, a: Actor, holds: FlatProp | undefined, zoom: number, seed: number): Painted | null {
+    const def = CAST_BY_ID[looksLike(who)];
+    return def ? this.figure(clothed(def.spec, who, dressFigure), a.g, a.facing, holds, (q) => tone(q, TONES[shot.light], 0.45), zoom, seed, a.look) : null;
   }
 
-  private figure(spec: FigureSpec, g: Actor["g"], facing: -1 | 0 | 1, holds: string | undefined, dim: (hex: string) => string, zoom: number, seed: number, look: -1 | 0 | 1 = facing): Painted {
+  private figure(spec: FigureSpec, g: Actor["g"], facing: -1 | 0 | 1, holds: FlatProp | undefined, dim: (hex: string) => string, zoom: number, seed: number, look: -1 | 0 | 1 = facing): Painted {
     const parts = figureParts(spec, LOOK, { g, facing, look, ...(holds ? { holds } : {}) });
     const color = (s: Shape) => (s.lit ? paint(PALETTE, s.c) : dim(paint(PALETTE, s.c)));
     // the eyes are laid on last, unless a hand or a thing is in front of the face
@@ -153,6 +156,12 @@ export class Painter {
       }
       pic.fill(s.p, big ? g : color(s), { ...styleOf(s), jit: big ? 0.11 : 0.07, ...(big ? { detail: 2 } : {}) });
     }
+    for (const q of set.panes ?? []) {
+      const g = pic.ctx.createLinearGradient(0, q.y, 0, q.y + q.h);
+      SKIES[shot.light].forEach((c, i) => g.addColorStop(i / 2, c));
+      const s = box(q.x, q.y, q.w, q.h, "sky", { dir: 0 });
+      pic.fill(s.p, g, styleOf(s));
+    }
     for (const s of set.back) pic.fill(s.p, color(s), styleOf(s));
     this.boards(shot, pic, "back", color);
     if (shot.set.outdoor && shot.light === "golden") {
@@ -171,6 +180,13 @@ export class Painter {
     this.boards(shot, pic, "mid", color);
     this.lamps(shot, pic);
     return this.finish(pic, SET_RADII, shot.seed + 2, true);
+  }
+
+  private front(shot: FlatShot, region: Region, zoom: number): Painted {
+    const pic = new Picture(region, sized(region, zoom));
+    const color = this.color(shot);
+    for (const s of shot.set.front ?? []) pic.fill(s.p, color(s), styleOf(s));
+    return this.finish(pic, SET_RADII, shot.seed + 3, true);
   }
 
   private boards(shot: FlatShot, pic: Picture, layer: "back" | "mid", color: (s: Shape) => string): void {

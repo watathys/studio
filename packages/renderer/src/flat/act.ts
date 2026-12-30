@@ -25,6 +25,8 @@ export interface Actor { dx: number; dy: number; sx: number; sy: number; turn: n
 export interface Part {
   /** a peaceful film: they stroll in, settle into a pose and breathe */
   calm?: boolean;
+  /** how quickly they do that, 1 = peaceful */
+  tempo?: number;
   /** there are words over their head: no sparkles there */
   wordsAbove?: boolean;
   pose: string; /** the pose they change to on the last beat */ then: string; face: string; holds?: string | undefined; facing: -1 | 0 | 1;
@@ -50,7 +52,7 @@ const STROLL = 1.1; // seconds a peaceful walk on takes
 const SETTLE = 0.8; // ... and a change of pose
 const CALM_GUSTO = 0.8;
 const CALM_TIME = 0.45; // how fast a peaceful person moves about, against the others
-const settle = (s: number): number => easeInOut(s / SETTLE);
+const settle = (s: number, tempo = 1): number => easeInOut((s * tempo) / SETTLE);
 
 const NEXT: Readonly<Record<string, string>> = { rest: "hips", open: "present", point: "hips", raise: "fists", shrug: "open", chin: "shrug", chest: "present", hips: "cross", wave: "open", present: "chest", fists: "raise", cross: "hips" };
 const NEXT_LOW: Readonly<Record<string, string>> = { rest: "chin", open: "shrug", point: "chin", raise: "shrug", shrug: "chin", hips: "chin", wave: "rest", present: "chest", fists: "shrug", cross: "chin" };
@@ -157,18 +159,19 @@ const sum = <K extends string>(rows: readonly Record<K, number>[], k: K): number
 export function actAt(p: Part, s: number): Actor {
   const own = Math.max(0, s - p.delay);
   const calm = !!p.calm;
+  const tempo = p.tempo ?? 1;
   const T = calm ? (p.entrance === "walk" ? STROLL : 0) : ARRIVE[p.entrance];
   const came = arrival(p, own);
   const hit = own - T * (calm ? 0.5 : p.entrance === "walk" ? 0.85 : 0.6); // the arms start while the body is still arriving
-  const k = calm ? (p.entrance === "there" ? 1 : settle(hit)) : p.entrance === "there" ? 1 + 0.16 * land(own, 0.3) : hit < 0 ? 0 : hit < 0.07 ? -0.14 * (hit / 0.07) : springIn(hit - 0.07);
-  const played = calm ? (p.entrance === "there" ? own : Math.max(0, hit - 0.2)) * CALM_TIME : Math.max(0, hit - 0.2);
+  const k = calm ? (p.entrance === "there" ? 1 : settle(hit, tempo)) : p.entrance === "there" ? 1 + 0.16 * land(own, 0.3) : hit < 0 ? 0 : hit < 0.07 ? -0.14 * (hit / 0.07) : springIn(hit - 0.07);
+  const played = calm ? (p.entrance === "there" ? own : Math.max(0, hit - 0.2)) * CALM_TIME * tempo : Math.max(0, hit - 0.2);
   // the change of pose: a small wind-up, then a bounce into the new one
   const last = p.beats[p.beats.length - 1];
   const j = last ? s - last.at - 0.05 : -1;
-  const turned = j < 0 ? 0 : calm ? settle(j) : j < 0.07 ? -0.12 * (j / 0.07) : springIn(j - 0.07);
+  const turned = j < 0 ? 0 : calm ? settle(j, tempo) : j < 0.07 ? -0.12 * (j / 0.07) : springIn(j - 0.07);
   const play = (PLAY[turned > 0.5 ? p.then : p.pose] ?? PLAY.rest!)(turned > 0.5 ? (calm ? played : j) : played + (p.seed % 7) * 0.13);
-  const ease = (p.entrance === "there" ? 1 : clamp(played / 0.2)) * (calm ? CALM_GUSTO * (1 - 0.9 * Math.sin(Math.PI * clamp(turned))) : GUSTO);
-  const extra = p.beats.map((b) => accent(b.do, calm ? Math.max(0, s - b.at) * 0.5 : s - b.at, p.h));
+  const ease = (p.entrance === "there" ? 1 : clamp(played / 0.2)) * (calm ? CALM_GUSTO * Math.sqrt(tempo) * (1 - 0.9 * Math.sin(Math.PI * clamp(turned))) : GUSTO);
+  const extra = p.beats.map((b) => accent(b.do, calm ? Math.max(0, s - b.at) * 0.5 * tempo : s - b.at, p.h));
   const gain = sum(extra, "gain");
   const [one, two] = [poseOf(p.pose, !!p.holds), poseOf(p.then, !!p.holds)];
   const pose: BodyPose = turned === 0 ? one : { main: toward(one.main, two.main, turned), off: toward(one.off, two.off, turned), lift: lerp(one.lift, two.lift, turned) };

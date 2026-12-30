@@ -156,7 +156,7 @@ export async function scriptStage(args: { project: ReviseProject; list: ShotList
     }));
   } catch (e) {
     if (!(e instanceof GenerationError)) throw e;
-    skipAll(`The new wording did not pass the script rules: ${e.problems[0] ?? "unknown problem"}`, [...groups.values()].flatMap((g) => g.notes));
+    skipAll("We could not find new wording that fits this line. Try writing the words you want.", [...groups.values()].flatMap((g) => g.notes));
     return result;
   }
   result.skipped.push(...edits.skipped);
@@ -184,7 +184,7 @@ export async function scriptStage(args: { project: ReviseProject; list: ShotList
     const problems = newProblems(baseline, problemsOf(next, project.pack));
     const mine = done.filter((d) => d.edit.part === part.part);
     if (problems.length) {
-      skipAll(`The new wording does not fit the shots: ${problems[0]}`, notes.filter((n) => mine.some((m) => m.edit.noteIds.includes(n.id))));
+      skipAll("The new wording is too long or too short for the scenes it plays over. Try words of about the same length.", notes.filter((n) => mine.some((m) => m.edit.noteIds.includes(n.id))));
       continue;
     }
     list = next;

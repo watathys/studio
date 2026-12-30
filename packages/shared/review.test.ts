@@ -16,6 +16,10 @@ import {
   seekTime,
   shotAt,
   stepFrame,
+  circleAround,
+  CircleNoteSchema,
+  isWholeFrame,
+  WHOLE_FRAME,
   type ReviewNote,
   type ReviewTimeline,
 } from "./review";
@@ -35,7 +39,7 @@ const tl = (hook: "A" | "B", hookFrames: number): ReviewTimeline => ({
 const timelines = { A: tl("A", 90), B: tl("B", 60) };
 
 const note = (id: string, over: Partial<ReviewNote> = {}): ReviewNote => ({
-  id, renderId: "ra", hook: "A", frame: 100, x: 0.5, y: 0.5, shotId: "b1", objectId: null, note: "n", kind: "pin", status: "open",
+  id, renderId: "ra", hook: "A", frame: 100, x: 0.5, y: 0.5, w: null, h: null, shotId: "b1", objectId: null, note: "n", kind: "pin", status: "open",
   createdAt: `2026-12-03T10:00:0${id.length}.000Z`, ...over,
 });
 
@@ -157,5 +161,37 @@ describe("reviewActivity", () => {
   it("reports a failed revise job until something newer happens", () => {
     expect(reviewActivity([], revise({ status: "failed", error: "no notes" }), now).failed).toBe("no notes");
     expect(reviewActivity([job({ status: "succeeded", createdAt: "2026-12-03T11:55:00Z" })], revise({ status: "failed" }), now).failed).toBeNull();
+  });
+});
+
+describe("circles", () => {
+  it("puts a circle around what was drawn", () => {
+    const c = circleAround([{ x: 0.2, y: 0.3 }, { x: 0.4, y: 0.25 }, { x: 0.5, y: 0.45 }, { x: 0.22, y: 0.32 }]);
+    expect(c?.x).toBeCloseTo(0.35);
+    expect(c?.y).toBeCloseTo(0.35);
+    expect(c?.w).toBeCloseTo(0.3);
+    expect(c?.h).toBeCloseTo(0.2);
+  });
+
+  it("takes a click, or a shaky one, as no circle", () => {
+    expect(circleAround([])).toBeNull();
+    expect(circleAround([{ x: 0.5, y: 0.5 }])).toBeNull();
+    expect(circleAround([{ x: 0.5, y: 0.5 }, { x: 0.505, y: 0.51 }])).toBeNull();
+  });
+
+  it("makes a flat line tall enough to see", () => {
+    expect(circleAround([{ x: 0.2, y: 0.5 }, { x: 0.6, y: 0.5 }])?.h).toBeCloseTo(0.06);
+  });
+
+  it("knows a note about no place in particular", () => {
+    expect(isWholeFrame(WHOLE_FRAME)).toBe(true);
+    expect(isWholeFrame({ w: null, h: null })).toBe(false);
+  });
+
+  it("refuses a circle without a size", () => {
+    const at = { render: "7f3b2a10-5c1d-4e8f-9a2b-0c1d2e3f4a5b", frame: 12, x: 0.5, y: 0.5 };
+    expect(CircleNoteSchema.safeParse({ ...at, w: 0.2, h: 0.1 }).success).toBe(true);
+    expect(CircleNoteSchema.safeParse({ ...at, w: 0, h: 0.1 }).success).toBe(false);
+    expect(CircleNoteSchema.safeParse(at).success).toBe(false);
   });
 });

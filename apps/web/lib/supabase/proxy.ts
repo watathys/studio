@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv } from "@lore/shared/env";
 
-/** Refreshes the Supabase session cookies and returns the verified user. */
+/** Refreshes the Supabase session cookies and says whether somebody is signed in. */
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   const env = getPublicEnv();
@@ -20,12 +20,11 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // getUser() validates the token with Supabase Auth; never trust getSession() here.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() checks the token's signature with Supabase's public key, without a trip to the sign-in server on every
+  // click, and refreshes a session that ran out. Never trust getSession() here: it checks nothing.
+  const { data } = await supabase.auth.getClaims();
 
-  return { response, user };
+  return { response, isSignedIn: Boolean(data) };
 }
 
 /** Redirect while keeping any refreshed session cookies. */

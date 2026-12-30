@@ -35,7 +35,8 @@ export type MixInput = {
   sfx: ReadonlyMap<string, Float32Array>;
   /** The stereo side of the effects that have one (see StereoClip). */
   sfxSide?: ReadonlyMap<string, Float32Array>;
-  music: { track: MusicTrack; samples: Float32Array; side?: Float32Array };
+  /** Without a `track` it is a song made for this video, exactly as long as it is, and is used as it is. */
+  music: { track?: MusicTrack; samples: Float32Array; side?: Float32Array };
   /** Story formats loop: no fade, the music is continuous across the loop point. */
   loopFormat: boolean;
   /** Master voice gain (dB), shared by every variant so the body sounds the same in each. */
@@ -68,6 +69,16 @@ export function voiceGainDb(body: Float32Array): number {
   const lufs = measureLufs(body);
   if (lufs <= SILENT_LUFS) throw new Error("the body voice is silent");
   return MIX.voiceLufs - lufs;
+}
+
+/** A spec ad has no narrator: its music is the lead, at the level a voice would have, and gainDb moves it from there. */
+const AD_MUSIC_LU = { min: -20, max: 0 } as const;
+
+/** Silence as long as each part of a list without a voice. */
+export function silentVoice(list: ShotList): VoiceParts {
+  const body = list.shots.filter((s) => s.part === "body").reduce((end, s) => Math.max(end, Math.round(s.end * FPS)), 0);
+  const hook = Object.fromEntries(hookLettersOf(list).map((l) => [l, new Float32Array(hookFramesOf(list, l) * SAMPLES_PER_FRAME)]));
+  return { hook, body: new Float32Array(body * SAMPLES_PER_FRAME) };
 }
 
 const frames = (samples: number) => Math.ceil(samples / SAMPLES_PER_FRAME - 1e-9);
@@ -123,17 +134,21 @@ export async function mixVariant(input: MixInput): Promise<Balance> {
   const voiceLufs = measureLufs(mix);
 
   // Music: loudness first, then the duck.
-  const bed = await buildMusicBed({
+  const { track } = input.music;
+  const bed = !track ? { ...input.music, tempo: 1 } : await buildMusicBed({
     samples: input.music.samples,
     ...(input.music.side ? { side: input.music.side } : {}),
-    loopable: input.music.track.loopable,
-    bpm: input.music.track.bpm,
+    loopable: track.loopable,
+    bpm: track.bpm,
     length: total,
     sr: SR,
     loopFormat: input.loopFormat,
     ...(input.stretch ? { stretch: input.stretch } : {}),
   });
-  const musicLu = Math.min(MIX.musicLuCeil, Math.max(MIX.musicLuFloor, list.music.gainDb));
+  const musicLu = list.ad
+    ? Math.min(AD_MUSIC_LU.max, Math.max(AD_MUSIC_LU.min, list.music.gainDb))
+    : Math.min(MIX.musicLuCeil, Math.max(MIX.musicLuFloor, list.music.gainDb));
+  if (bed.samples.length < total) throw new Error(`the music has ${bed.samples.length} samples, this video needs ${total}`);
   const bedLufs = measureLufs(bed.samples);
   const musicLufs = MIX.voiceLufs + musicLu;
   const words: Span[] = [
@@ -195,7 +210,7 @@ const mastered = ({ samples, side, stats }: Balance, gainDb: number, loops: bool
  * first variant, so the body sounds identical in every variant.
  */
 export async function mixAll(base: Omit<MixInput, "letter" | "voiceGainDb">): Promise<Partial<Record<HookLetter, Mix>>> {
-  const voiceGain = voiceGainDb(base.voice.body);
+  const voiceGain = base.list.ad ? 0 : voiceGainDb(base.voice.body);
   const balanced: [HookLetter, Balance][] = [];
   for (const letter of hookLettersOf(base.list)) balanced.push([letter, await mixVariant({ ...base, letter, voiceGainDb: voiceGain })]);
 

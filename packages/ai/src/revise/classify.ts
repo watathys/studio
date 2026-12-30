@@ -15,7 +15,7 @@ The user watched a draft of a short animated video and left notes. Put each note
 - shot: change what is on screen in a shot: who or what is there, their face or pose, the set, the light, the crowd, props, the camera's framing or move, on-screen text. ("Make her look worried", "the sign is too small", "wrong shop", "closer on the stamp".)
 - script: change the words that are spoken, or how the voice says them: different wording, a fact, a name, a number, the tone of delivery of a line ("say this more excitedly"). A note on how fast the voice talks or where it pauses is script too.
 - timing: change WHEN the picture cuts: cut earlier or later, stay longer on something, a shot that goes by too fast. It moves a cut; it does not change the picture or the words.
-- global: something about the whole video, not one shot: the music or sound effects are too loud or too quiet, the captions are too small, too big or sit in the wrong place.
+- global: something about the whole video, not one shot: the music or sound effects are too loud, too quiet or simply wrong ("different music", "that sound is annoying"), the captions are too small, too big or sit in the wrong place.
 
 If a note could be two classes, pick the one that is the real complaint. Return one entry per note id, each once, with a short reason.`;
 

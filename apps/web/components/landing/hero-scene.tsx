@@ -12,22 +12,23 @@ import {
 } from "motion/react";
 import { Check, Pause, Play } from "lucide-react";
 
-/* The hero's picture: a repo turning into a video. Sample content throughout, not a customer. */
+/* The hero's picture: a product turning into a story video. The script is a sample for Junbi, not a customer. */
 
 const STEPS = [
-  { label: "Reading your repo", detail: "README · CHANGELOG · this week’s PRs" },
-  { label: "Writing the script", detail: "Hook: “Offline mode is here.”" },
-  { label: "Rendering in Ink Mill", detail: "9:16 · 22 seconds · captions on" },
-  { label: "Ready for you", detail: "Approve it and it posts. Edit it and it doesn’t." },
+  { label: "Getting to know you", detail: "What you sell, who buys it, how you talk" },
+  { label: "Writing the story", detail: "Three versions. You pick the one you like." },
+  { label: "Animating it", detail: "Characters and scenes drawn for this script" },
+  { label: "Ready to watch", detail: "Approve it, or circle what you’d change." },
 ] as const;
+const WRITING = 1;
 const LAST = STEPS.length - 1;
 const STEP_MS = 3000;
 
-const DIFF = [
-  { sign: "+", text: "sync queue persists to disk" },
-  { sign: "+", text: "retry uploads when back online" },
-  { sign: "+", text: "offline badge on every deck" },
-  { sign: "−", text: "drop stale cache on launch" },
+const SCRIPT = [
+  { text: "Does an all-nighter actually work?", isShoutOut: false },
+  { text: "In 1924, two Cornell researchers checked.", isShoutOut: false },
+  { text: "Sleep won.", isShoutOut: false },
+  { text: "Junbi turns your notes into a podcast.", isShoutOut: true },
 ];
 
 const SPRING = { type: "spring", bounce: 0, duration: 0.45 } as const;
@@ -72,25 +73,19 @@ function Float({
   );
 }
 
-function CommitCard({ step }: { step: number }) {
+function ScriptCard({ step }: { step: number }) {
   return (
-    <div className="w-[248px] rounded-2xl border border-border bg-canvas-card/90 p-3.5 shadow-[0_24px_48px_-24px_rgb(10_14_31/0.3)] backdrop-blur-xl">
-      <div className="flex items-center gap-2">
-        <span className="size-2 rounded-full bg-risk-safe" aria-hidden />
-        <p className="truncate font-mono text-[11.5px] font-semibold text-ink">feat: offline mode for decks</p>
-      </div>
-      <ul className="mt-2.5 space-y-1 font-mono text-[11px]">
-        {DIFF.map((d, i) => (
+    <div className="w-[256px] rounded-2xl border border-border bg-canvas-card/90 p-3.5 shadow-[0_24px_48px_-24px_rgb(10_14_31/0.3)] backdrop-blur-xl">
+      <p className="text-[12px] text-ink-muted">Sample script for a study app</p>
+      <ul className="mt-2 space-y-1 text-[12.5px] leading-snug">
+        {SCRIPT.map((l, i) => (
           <motion.li
-            key={d.text}
-            className={`flex gap-2 rounded px-1.5 py-0.5 ${
-              d.sign === "+" ? "bg-risk-safe-bg text-risk-safe" : "bg-risk-caution-bg text-risk-caution"
-            }`}
-            animate={{ opacity: step === 0 ? [0.25, 1] : 1 }}
-            transition={{ duration: 0.4, delay: step === 0 ? i * 0.18 : 0 }}
+            key={l.text}
+            className={`rounded-md px-2 py-1 ${l.isShoutOut ? "bg-accent-subtle font-medium text-accent" : "text-ink"}`}
+            animate={{ opacity: step === WRITING ? [0.25, 1] : 1 }}
+            transition={{ duration: 0.4, delay: step === WRITING ? i * 0.18 : 0 }}
           >
-            <span aria-hidden>{d.sign}</span>
-            <span className="truncate">{d.text}</span>
+            {l.text}
           </motion.li>
         ))}
       </ul>
@@ -107,7 +102,7 @@ function StatusCard({ shown }: { shown: number }) {
       aria-live="polite"
     >
       <div className="flex items-center justify-between">
-        <p className="font-mono text-[11px] text-ink-muted">github.com/you/your-app</p>
+        <p className="font-mono text-[11px] text-ink-muted">yourapp.com</p>
         <div className="flex gap-1" aria-hidden>
           {STEPS.map((s, i) => (
             <span key={s.label} className="relative h-1 w-5 overflow-hidden rounded-full bg-border">
@@ -155,7 +150,7 @@ function StatusCard({ shown }: { shown: number }) {
                 Approve
               </span>
               <span className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-border-strong text-[13px] font-semibold text-ink">
-                Edit script
+                Ask for changes
               </span>
             </div>
           ) : null}
@@ -165,7 +160,7 @@ function StatusCard({ shown }: { shown: number }) {
   );
 }
 
-/** A curved wire from the commit card into the phone, with a pulse running along it while the reel plays. */
+/** A curved wire from the script card into the phone, with a pulse running along it while the reel plays. */
 function Wire({ isRunning }: { isRunning: boolean }) {
   const d = "M 30 20 C 120 10, 150 90, 232 120";
   return (
@@ -247,7 +242,7 @@ export function HeroScene({ videoUrl, posterUrl }: Props) {
             muted
             playsInline
             preload="metadata"
-            aria-label="A video made by Lore Studio in the Ink Mill style"
+            aria-label="An animated story about sleep and studying, made by Lore Studio for Junbi"
           />
           <button
             type="button"
@@ -263,13 +258,13 @@ export function HeroScene({ videoUrl, posterUrl }: Props) {
       <Wire isRunning={isRunning} />
 
       <Float className="absolute left-0 top-[2%] hidden sm:block" delay={0.55} depth={22} px={px} py={py} from={{ x: -30 }}>
-        <CommitCard step={shown} />
+        <ScriptCard step={shown} />
       </Float>
 
       <Float className="absolute right-0 top-[44%] hidden sm:block" delay={0.75} depth={30} px={px} py={py} from={{ x: 30 }}>
         <div className="rounded-full border border-border bg-canvas-card/90 px-3.5 py-2 text-[12.5px] shadow-[0_16px_32px_-16px_rgb(10_14_31/0.3)] backdrop-blur-xl">
-          <span className="text-ink-muted">Voice </span>
-          <span className="font-medium text-ink">warm, quick, a little dry</span>
+          <span className="text-ink-muted">Shout-out </span>
+          <span className="font-medium text-ink">one line, near the end</span>
         </div>
       </Float>
 

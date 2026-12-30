@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@lore/shared";
+import { filmStyles, type Database } from "@lore/shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Client = SupabaseClient<Database>;
@@ -37,7 +37,7 @@ export type StyleCard = {
 };
 
 /**
- * Live styles that have a published version, for the style step. Style versions are private to their creator, so
+ * Live styles a film can be built in and that have a published version, for the style step. Style versions are private to their creator, so
  * this reads with the service role; it returns only names, ids and the preview clip.
  */
 export async function listStyleCards(): Promise<StyleCard[]> {
@@ -56,7 +56,7 @@ export async function listStyleCards(): Promise<StyleCard[]> {
   if (vError) throw new Error(`style versions query failed: ${vError.message}`);
   const newest = new Map<string, string>();
   for (const v of versions) if (!newest.has(v.style_id)) newest.set(v.style_id, v.id);
-  return styles.flatMap((s) =>
+  return filmStyles(styles.flatMap((s) => (s.slug ? [{ ...s, slug: s.slug }] : []))).flatMap((s) =>
     newest.has(s.id)
       ? [{ versionId: newest.get(s.id)!, slug: s.slug, name: s.name, creator: s.creator, kind: s.kind, previewUrl: s.preview_url }]
       : [],

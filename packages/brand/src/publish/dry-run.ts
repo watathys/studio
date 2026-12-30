@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { DRY_RUN_PREFIX, type AccountIdentity, type PublishAdapter, type PublishRequest, type PublishResult } from "./adapter";
 
 /**
- * Does everything except post. Used until PUBLISH_ADAPTER=instagram is set, so the whole flow (render, schedule, "post",
+ * Does everything except post. Used until PUBLISH_ADAPTER=live is set, so the whole flow (render, schedule, "post",
  * report) can be tried without touching an account. Its posts have ids starting `dryrun_` and report no views.
  */
 export class DryRunAdapter implements PublishAdapter {

@@ -1,17 +1,18 @@
 // The plan for one (ShotList, hook) in a flat style: who stands where on the plate, at what size, holding what, and the
 // camera over it. Pure data: the drawers draw from it and the hit map projects `flatViewAt`, so a tap on the preview
 // points at what was on screen. A style gives its sets and the heights of its people; everything else is shared.
-import { paceOf, type HookLetter, type Pace, type Shot, type ShotList } from "@lore/shared";
+import { paceFor, paceOf, type HookLetter, type Pace, type Shot, type ShotList, type WorldPerson } from "@lore/shared";
 import { buildTimeline, captionsFor, type PlacedShot } from "../timeline";
 import type { FrameView, ProxyObject, ScenePlan } from "../types";
 import { actAt, type Part, type Reach } from "./act";
-import { CALM_CLOSE } from "./calm";
+import { CALM_CLOSE, GLIDE_OVER, TEMPO } from "./calm";
 import { aimLayer, calmGlide, flatCamAt, FRAME, glide, LAYERS, takenOver, toScreen, type FlatCam, type View } from "./camera";
 import { Director, wholeSign } from "./direct";
 import { clamp, hashStr, rng } from "./geom";
-import { CROWD_BY_ID, PROP_BY_ID, type FlatProp } from "./props";
+import { CROWD_BY_ID, type FlatProp } from "./props";
 import type { FlatSet } from "./sets";
-import type { Transition } from "./transitions";
+import type { Transition, TransKind } from "./transitions";
+import { propsOf, placesOf, type PropsById } from "./world";
 
 export const LIGHTS = ["day", "golden", "dusk", "night"] as const;
 export type Light = (typeof LIGHTS)[number];
@@ -29,6 +30,8 @@ export interface FlatStyle<S extends FlatSet = FlatSet> {
   hold?: readonly [number, number];
   /** for people who are not built like the shared rig */
   reach?: Reach;
+  /** for a style that wants fewer ways to change place than the others when a video is not lively */
+  softChanges?: readonly (TransKind | "cut")[];
 }
 
 export interface FlatCast {
@@ -42,8 +45,14 @@ export interface FlatCast {
   pose: string;
   face: string;
   holds?: string;
+  /** ... as it is drawn */
+  thing?: FlatProp;
+  /** somebody dressed for this video: whose looks they have, and their clothes */
+  wears?: WorldPerson;
   /** which way they look: 1 right, -1 left, 0 at us */
   facing: -1 | 0 | 1;
+  /** in bed: `x`, `y` are where the feet would be if they stood up with their head on the pillow */
+  lies?: boolean;
   /** how they act through the shot; see act.ts */
   part: Part;
 }
@@ -71,24 +80,26 @@ export interface FlatShot<S extends FlatSet = FlatSet> {
   seed: number;
   cam: (t: number) => FlatCam;
 }
-export interface FlatPlan<S extends FlatSet = FlatSet> { pace: Pace; fps: number; totalFrames: number; shots: FlatShot<S>[] }
+export interface FlatPlan<S extends FlatSet = FlatSet> { pace: Pace; /** a lively style telling a softer topic: its own effects take it easy too */ tamed: boolean; fps: number; totalFrames: number; shots: FlatShot<S>[] }
 
 /** Props are drawn for a person of this height. */
 export const PROP_UNIT = 560;
 const METRE = 210; // floor metres to plate pixels, sideways: a 9:16 frame is narrow, so people stand close
 const GAP = 290;
 const DEPTH = 22;
+export const HEAD_AT = 0.895; // the middle of a head, as a share of the height
+const ON_DESK = 0.8; // things on a desk are smaller than things on the floor
 
 const need = <T,>(v: T | undefined, style: string, what: string, id: string): T => {
   if (v === undefined) throw new Error(`${style}: unknown ${what} "${id}"`);
   return v;
 };
 
-/** Keep everyone at least GAP apart and the group inside the set, in the order the planner gave. */
+/** Keep everyone at least GAP (or what the set asks) apart and the group inside the set, in the order the planner gave. */
 function spread(xs: readonly number[], set: FlatSet): number[] {
   const order = xs.map((_, i) => i).sort((p, q) => xs[p]! - xs[q]! || p - q);
   const at = order.map((i) => xs[i]!);
-  for (let n = 1; n < at.length; n++) at[n] = Math.max(at[n]!, at[n - 1]! + GAP);
+  for (let n = 1; n < at.length; n++) at[n] = Math.max(at[n]!, at[n - 1]! + (set.apart ?? GAP));
   const [lo, hi] = set.x;
   const width = at.length ? at[at.length - 1]! - at[0]! : 0;
   const squeeze = width > hi - lo ? (hi - lo) / width : 1;
@@ -101,27 +112,34 @@ function spread(xs: readonly number[], set: FlatSet): number[] {
 }
 
 type Placed = Omit<FlatCast, "part">;
-function placeCast(style: FlatStyle, shot: Shot, set: FlatSet): Placed[] {
+function placeCast(style: FlatStyle, shot: Shot, set: FlatSet, things: PropsById, people: readonly WorldPerson[]): Placed[] {
   const xs = spread(shot.cast.map((c) => FRAME.w / 2 + c.at[0] * METRE), set);
   const mid = xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
   return shot.cast.map((c, slot) => {
     const x = xs[slot]!;
     const z = clamp(c.at[1], -2, 2);
-    const h = style.personPx * need(style.heights[c.char], style.slug, "character", c.char) * (1 + z * 0.02);
+    const wears = people.find((p) => p.id === c.char);
+    const dressed = wears ? { wears } : {};
+    const h = style.personPx * need(style.heights[wears?.like ?? c.char], style.slug, "character", c.char) * (1 + z * 0.02);
     const facing = xs.length > 1 ? (x < mid ? 1 : -1) : c.pose === "point" || c.pose === "present" || c.pose === "open" ? (x > FRAME.w / 2 ? -1 : 1) : 0;
-    return { char: c.char, slot, x, y: set.feetY + z * DEPTH, h, pose: c.pose, face: c.face, facing, ...(c.holds && PROP_BY_ID[c.holds]?.kind === "held" ? { holds: c.holds } : {}) };
+    if (set.head && slot === 0) {
+      const tall = set.head.h ?? h;
+      return { char: c.char, ...dressed, slot, x: set.head.x, y: set.head.y + tall * HEAD_AT, h: tall, pose: "rest", face: c.face, facing: 0, ...(set.posture === "lie" ? { lies: true } : {}) };
+    }
+    const thing = c.holds ? things[c.holds] : undefined;
+    return { char: c.char, ...dressed, slot, x, y: set.feetY + z * DEPTH, h, pose: c.pose, face: c.face, facing, ...(thing?.kind === "held" ? { holds: thing.id, thing } : {}) };
   });
 }
 
-function placeProps(style: FlatStyle, shot: Shot, set: FlatSet, cast: Placed[]): FlatPlaced[] {
+function placeProps(style: FlatStyle, shot: Shot, set: FlatSet, cast: Placed[], things: PropsById): FlatPlaced[] {
   return (shot.props ?? []).flatMap((p) => {
-    const def = PROP_BY_ID[p.id];
+    const def = things[p.id];
     if (!def || def.kind !== "placed") return [];
-    const k = style.personPx / PROP_UNIT;
+    const k = (style.personPx / PROP_UNIT) * (set.surface ? ON_DESK : 1);
     let x = clamp(FRAME.w / 2 + p.at[0] * METRE, 130, 950);
     const near = cast.find((c) => Math.abs(c.x - x) < 190);
     if (near) x = clamp(near.x + (x >= near.x ? 215 : -215), 110, 970);
-    return [{ id: p.id, def, x, y: set.feetY + 12 + clamp(p.at[1], -2, 2) * DEPTH, k }];
+    return [{ id: p.id, def, x, y: set.surface ?? set.feetY + 12 + clamp(p.at[1], -2, 2) * DEPTH, k }];
   });
 }
 
@@ -178,6 +196,10 @@ function aim(shot: Shot, set: FlatSet, cast: readonly Placed[], props: FlatPlace
     const p = props[0];
     if (p) return { x: p.x, y: p.y - (p.def.size[1] * p.k) / 2, zoom: fitted(p.def.size[0] * p.k * 2, 2.6) };
   }
+  if (set.head && cast.length && !(sign && framing === "wide")) {
+    const { x, y } = set.head;
+    return framing === "close" || framing === "insert" ? { x: set.posture === "lie" ? x + 90 : x, y: y + 60, zoom: 1.75 } : framing === "medium" ? { x: 540, y: y + 60, zoom: 1.3 } : { x: 540, y: 960, zoom: WIDE };
+  }
   if (!cast.length) return (framing !== "wide" && boardView(set, 320)) || { x: 540, y: 960, zoom: framing === "wide" ? WIDE : 1.3 };
   if (framing !== "wide") return peopleView(cast, framing === "insert" ? "close" : framing);
   const wide = peopleView(cast, "wide");
@@ -195,18 +217,27 @@ function calmView(v: View, cast: readonly Placed[]): View {
   return cast.length ? { ...v, x: v.x + aside, zoom: Math.min(v.zoom, CALM_CLOSE) } : v;
 }
 
+/** Somebody at a desk or in bed is there already, and does not get up. */
+const settled = (p: Part, still: boolean): Part => ({
+  ...p, entrance: "there", delay: 0, beats: still ? [] : p.beats.filter((b) => b.do !== "step" && b.do !== "hop"), ...(still ? { pose: "rest", then: "rest" } : {}),
+});
+
 export function buildFlatPlan<S extends FlatSet>(style: FlatStyle<S>, list: ShotList, hook: HookLetter): FlatPlan<S> {
-  const pace = paceOf(style.slug);
+  const pace = paceFor(style.slug, list.pace);
+  const calm = pace !== "lively"; // steady moves as softly as calm, only quicker
   const tl = buildTimeline(list, hook);
   const words = captionsFor(list, hook).map((w) => w.s);
-  const director = new Director(hashStr(`${list.shots[0]?.id ?? ""}${hook}${style.slug}`), style.hold, style.reach, pace);
+  const director = new Director(hashStr(`${list.shots[0]?.id ?? ""}${hook}${style.slug}`), style.hold, style.reach, pace, style.softChanges);
+  const things = propsOf(list.world);
+  // a place made for this video has nothing a style adds to its own sets, so it is drawn as any shared place
+  const sets: Readonly<Record<string, S>> = { ...style.sets, ...(placesOf(list.world) as Readonly<Record<string, S>>) };
   const shots: FlatShot<S>[] = [];
   for (const placed of tl.shots) {
     const shot = placed.shot;
-    const set = need(style.sets[shot.set], style.slug, "set", shot.set);
+    const set = need(sets[shot.set], style.slug, "set", shot.set);
     const light: Light = (LIGHTS as readonly string[]).includes(shot.light) ? (shot.light as Light) : "day";
-    const stood = placeCast(style, shot, set);
-    const props = placeProps(style, shot, set, stood);
+    const stood = placeCast(style, shot, set, things, list.world?.people ?? []);
+    const props = placeProps(style, shot, set, stood, things);
     const text = (kind: string) => shot.text?.find((t) => t.kind === kind)?.words ?? null;
     const sign = text("sign");
     const [a, b] = [placed.a / tl.fps, placed.b / tl.fps];
@@ -214,22 +245,24 @@ export function buildFlatPlan<S extends FlatSet>(style: FlatStyle<S>, list: Shot
     const samePart = prev?.placed.shot.part === shot.part;
     const samePlace = !!prev && prev.set.id === set.id && prev.light === light;
     const match = !!prev && samePart && samePlace && shot.transition === "match";
-    const aimed = aim(shot, set, stood, props, sign);
-    const view = pace === "calm" ? calmView(aimed, stood) : aimed;
+    const asked = aim(shot, set, stood, props, sign);
+    // a peaceful film never cuts a sign in half: if the words do not fit the framing, it stands back until they do
+    const aimed = calm && sign && !wholeSign(set, asked) ? aim({ ...shot, camera: { ...shot.camera, framing: "wide" } }, set, stood, props, sign) : asked;
+    const view = calm ? calmView(aimed, stood) : aimed;
     const trans = prev && !samePlace ? director.transition(prev, shot.transition === "whip", a, tl.fps, b - a) : null;
     const d = director.stage({ shot, hard: !trans, set, cast: stood, sign, view, a, b, words, prev: prev ?? null, kept: match || samePlace });
     const own = (t: number) => flatCamAt(d.rig, t);
-    const cam = !match ? own : pace === "calm" ? calmGlide(prev!.cam, own, a) : glide(prev!.cam, own, a);
+    const cam = !match ? own : calm ? calmGlide(prev!.cam, own, a, GLIDE_OVER / TEMPO[pace]) : glide(prev!.cam, own, a);
     const cropped = d.rig.reframes.map((r) => !wholeSign(set, r.view));
     const signShown = (t: number): boolean => !cropped[d.rig.reframes.reduce((n, r, i) => (t >= takenOver(r) ? i : n), -1)];
     shots.push({
       signShown,
       placed, set, light, a, b, enter: !prev ? "first" : match ? "match" : trans ? "trans" : "cut", trans,
-      cast: stood.map((c, i) => ({ ...c, part: d.parts[i]! })), props, extras: placeExtras(style, shot, set, stood), title: text("title"), label: text("label"), sign,
+      cast: stood.map((c, i) => ({ ...c, part: set.posture ? settled(d.parts[i]!, !!set.head && i === 0) : d.parts[i]! })), props, extras: placeExtras(style, shot, set, stood), title: text("title"), label: text("label"), sign,
       seed: hashStr(shot.id), cam,
     });
   }
-  return { pace, fps: tl.fps, totalFrames: tl.totalFrames, shots };
+  return { pace, tamed: calm && paceOf(style.slug) === "lively", fps: tl.fps, totalFrames: tl.totalFrames, shots };
 }
 
 /** The shot drawn at a frame: the one whose span holds it, else the nearest. */
@@ -241,6 +274,7 @@ export function flatShotIndexAt(plan: FlatPlan, frame: number): number {
 
 /** A person's box on the plate, `s` seconds into the shot. */
 export const castBox = (c: FlatCast, s: number) => {
+  if (c.lies) return { x: c.x - c.h * 0.13, y: c.y - c.h * 1.02, w: c.h * 1.05, h: c.h * 0.36 };
   const a = actAt(c.part, s);
   return { x: c.x + a.dx - c.h * 0.19, y: c.y + a.dy - c.h * 1.02, w: c.h * 0.38, h: c.h * 1.04 };
 };

@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { QaJobPayloadSchema, RenderJobPayloadSchema, type Database } from "@lore/shared";
 import { runQaJob } from "../qa/run-qa-job";
 import type { ClipDriver } from "../render/driver";
+import { runFilmJob, supabaseFilmStore, type FilmConfig } from "../film";
 import { ClipLibrary, pruneCache } from "../render/library";
 import type { RenderDeps } from "../render/produce";
 import { runShotJob } from "../render/run-shot-job";
@@ -19,6 +20,7 @@ export type HandlerDeps = {
   driver: ClipDriver;
   cacheDir: string;
   cacheMaxBytes: number;
+  film: FilmConfig;
   log?: (m: string) => void;
 };
 
@@ -50,6 +52,9 @@ export function makeHandler(deps: HandlerDeps): JobHandler {
           return await runShotJob(payload, job.project_id, run);
         case "draft":
         case "final":
+          if (payload.film) {
+            return await runFilmJob({ ...payload, film: payload.film }, job.project_id, { config: deps.film, store: supabaseFilmStore(deps.db), files: deps.store, ctx, ...(deps.log ? { log: deps.log } : {}) });
+          }
           return await runVideoJob(payload, job.project_id, run);
       }
     } finally {

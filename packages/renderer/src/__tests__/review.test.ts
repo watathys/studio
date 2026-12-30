@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notesForHook, shotAt } from "@lore/shared";
+import { filmShotList, notesForHook, shotAt } from "@lore/shared";
 import { FRAME_H, FRAME_W, hitmapAt } from "../hitmap";
 import { buildPlan, scenePlanOf } from "../lantern-pro/plan";
 import { SAMPLES } from "../samples";
@@ -21,9 +21,23 @@ describe("review timeline", () => {
     const a = reviewTimeline(list, "A");
     const c = reviewTimeline(list, "C");
     const body = a.shots.find((s) => s.part === "body")!;
-    const note = { id: "n", renderId: "r", hook: "A" as const, frame: body.a + 5, x: 0.5, y: 0.5, shotId: body.id, objectId: null, note: "x", kind: "pin" as const, status: "open" as const, createdAt: "2026-12-03T10:00:00Z" };
+    const note = { id: "n", renderId: "r", hook: "A" as const, frame: body.a + 5, x: 0.5, y: 0.5, w: null, h: null, shotId: body.id, objectId: null, note: "x", kind: "pin" as const, status: "open" as const, createdAt: "2026-12-03T10:00:00Z" };
     const onC = notesForHook([note], { A: a, C: c }, "C");
     expect(onC[0]!.frame).toBe(c.shots.find((s) => s.id === body.id)!.a + 5);
+  });
+});
+
+describe("a film built in code", () => {
+  const film = filmShotList({
+    look: "style-short", hook: "A", seconds: 6, hookWords: 1,
+    shots: [{ id: "diary", start: 0, end: 2, what: "A dad opens a diary" }, { id: "dog", start: 2, end: 6, what: "A dog eats" }],
+    words: [{ w: "Hi", s: 0, e: 1.8, p: "." }, { w: "there", s: 2.1, e: 5.7, p: "." }],
+  });
+  it("has a timeline, and says which shot a click is in but not on what", () => {
+    expect(reviewTimeline(film, "A")).toMatchObject({ totalFrames: 180, hookFrames: 60, shots: [{ id: "diary", a: 0, b: 60 }, { id: "dog", a: 60, b: 180 }] });
+    expect(locate(film, "A", 59, 0.5, 0.5)).toEqual({ shotId: "diary", object: null });
+    expect(locate(film, "A", 60, 0.5, 0.5)).toEqual({ shotId: "dog", object: null });
+    expect(locate(film, "A", 500, 0.5, 0.5).shotId).toBe("dog");
   });
 });
 

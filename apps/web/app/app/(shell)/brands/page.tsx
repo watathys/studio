@@ -1,22 +1,23 @@
 import Link from "next/link";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/app/page-header";
-import { sourceLabel, when } from "@/components/brands/format";
+import { countOf, sourceLabel, when } from "@/components/brands/format";
 import { Button } from "@/components/ui/button";
 import { listBrands } from "@/lib/brands/data";
+import { CONNECT_ERRORS } from "@/lib/social/connect";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Your businesses · Lore Studio" };
 
 /** Every business this account runs, for people with more than one. Most founders never need this page. */
-export default async function BrandsPage() {
-  const brands = await listBrands(await createClient());
+export default async function BrandsPage({ searchParams }: { searchParams: Promise<{ connect?: string }> }) {
+  const [brands, query] = await Promise.all([createClient().then(listBrands), searchParams]);
 
   return (
     <div className="max-w-4xl">
       <PageHeader
         title="Your businesses"
-        description="Each one has its own brief, calendar, queue and reports."
+        description="Each one has its own brief, ideas, videos and calendar."
         actions={
           <Button asChild>
             <Link href="/app/brands/new">
@@ -26,6 +27,12 @@ export default async function BrandsPage() {
           </Button>
         }
       />
+
+      {query.connect === "expired" ? (
+        <p role="alert" className="mb-6 rounded-xl bg-risk-caution-bg px-4 py-3 text-sm text-ink">
+          {CONNECT_ERRORS.expired}
+        </p>
+      ) : null}
 
       {brands.length === 0 ? (
         <EmptyState
@@ -40,7 +47,7 @@ export default async function BrandsPage() {
         </EmptyState>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
-          {brands.map(({ brand, inReview, needsYou, nextPost }) => (
+          {brands.map(({ brand, waiting, nextPost }) => (
             <li key={brand.id}>
               <Link
                 href={`/app/brands/${brand.id}`}
@@ -55,8 +62,8 @@ export default async function BrandsPage() {
                 <span className="mt-4 font-serif text-2xl tracking-[-0.01em] text-navy-950">{brand.name}</span>
                 <span className="mt-0.5 truncate font-mono text-[12px] text-ink-muted">{sourceLabel(brand)}</span>
                 <span className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-border-subtle pt-3 text-[13px]">
-                  {inReview ? <span className="font-medium text-accent">{inReview} to approve</span> : null}
-                  {needsYou ? <span className="font-medium text-risk-caution">{needsYou} need you</span> : null}
+                  {waiting.scripts ? <span className="font-medium text-accent">{countOf(waiting.scripts, "script")} to read</span> : null}
+                  {waiting.review ? <span className="font-medium text-accent">{countOf(waiting.review, "video")} to review</span> : null}
                   <span className="text-ink-secondary">{nextPost ? `Next post ${when(nextPost, brand.timezone)}` : "Nothing scheduled"}</span>
                 </span>
               </Link>

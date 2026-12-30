@@ -4,6 +4,7 @@ import { reviewTimeline } from "@lore/renderer/review";
 import {
   HOOK_LETTERS,
   RENDER_BUCKET,
+  JobProgressSchema,
   pickVersion,
   toJobView,
   type Database,
@@ -65,7 +66,7 @@ export async function loadReviewState(supabase: Client, projectId: string, wante
       .in("type", ["plan", "sound", "render", "qa"])
       .order("created_at", { ascending: false })
       .limit(40),
-    supabase.from("jobs").select("id, status, created_at, result").eq("project_id", projectId).eq("type", "revise").order("created_at", { ascending: false }).limit(1),
+    supabase.from("jobs").select("id, status, created_at, result, progress").eq("project_id", projectId).eq("type", "revise").order("created_at", { ascending: false }).limit(1),
   ]);
   const renders = (renderRows ?? []) as RenderRow[];
 
@@ -101,13 +102,13 @@ export async function loadReviewState(supabase: Client, projectId: string, wante
   const { data: noteRows } = renderIds.length
     ? await supabase
         .from("revision_notes")
-        .select("id, render_id, frame, x, y, shot_id, object_id, note, kind, status, created_at")
+        .select("id, render_id, frame, x, y, w, h, shot_id, object_id, note, kind, status, created_at")
         .in("render_id", renderIds)
         .order("created_at")
     : { data: [] };
   const notes: ReviewNote[] = (noteRows ?? []).flatMap((n) => {
     const hook = hookOf.get(n.render_id);
-    return hook ? [{ id: n.id, renderId: n.render_id, hook, frame: n.frame, x: n.x, y: n.y, shotId: n.shot_id, objectId: n.object_id, note: n.note, kind: n.kind, status: n.status, createdAt: n.created_at }] : [];
+    return hook ? [{ id: n.id, renderId: n.render_id, hook, frame: n.frame, x: n.x, y: n.y, w: n.w, h: n.h, shotId: n.shot_id, objectId: n.object_id, note: n.note, kind: n.kind, status: n.status, createdAt: n.created_at }] : [];
   });
 
   // The contact sheet of the newest finished draft job for this version gives the shot thumbnails.
@@ -145,7 +146,7 @@ export async function loadReviewState(supabase: Client, projectId: string, wante
     })),
     jobs: (jobRows ?? []).flatMap((r) => toJobView(r) ?? []),
     revise: revise
-      ? { id: revise.id, status: revise.status, createdAt: revise.created_at, error: (revise.result as { error?: string } | null)?.error ?? null }
+      ? { id: revise.id, status: revise.status, createdAt: revise.created_at, error: (revise.result as { error?: string } | null)?.error ?? null, label: JobProgressSchema.safeParse(revise.progress).data?.label ?? null }
       : null,
   };
 }

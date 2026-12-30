@@ -3,19 +3,19 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
-const LEAD = ["Explainer", "videos", "about", "what", "your", "team"];
-const VERBS = ["shipped.", "launched.", "fixed.", "rebuilt."];
-const VERB_MS = 2400;
+const LEAD = ["Fun", "animated", "videos", "with", "a", "shout-out", "to", "your"];
+const PRODUCTS = ["app.", "shop.", "café.", "game."];
+const PRODUCT_MS = 2400;
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
-/** Words rise out of a blur one after another, then the verb keeps changing: the page's first moment. */
+/** Words rise out of a blur one after another, then the product keeps changing: the page's first moment. */
 export function HeroHeadline() {
   const reduce = useReducedMotion();
-  const [verb, setVerb] = useState(0);
+  const [product, setProduct] = useState(0);
 
   useEffect(() => {
     if (reduce) return;
-    const id = setInterval(() => setVerb((v) => (v + 1) % VERBS.length), VERB_MS);
+    const id = setInterval(() => setProduct((p) => (p + 1) % PRODUCTS.length), PRODUCT_MS);
     return () => clearInterval(id);
   }, [reduce]);
 
@@ -30,7 +30,7 @@ export function HeroHeadline() {
 
   return (
     <h1 id="hero-heading" className="type-display text-[clamp(2.75rem,5.4vw,5rem)] text-navy-950">
-      <span className="sr-only">Explainer videos about what your team shipped.</span>
+      <span className="sr-only">Fun animated videos with a shout-out to your product.</span>
       <span aria-hidden>
         {LEAD.map((w, i) => (
           <motion.span key={w} className="mr-[0.24em] inline-block" {...wordIn(i)}>
@@ -40,14 +40,14 @@ export function HeroHeadline() {
         <motion.span className="relative inline-flex overflow-hidden pb-[0.1em] align-bottom" {...wordIn(LEAD.length)}>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
-              key={VERBS[verb]}
+              key={PRODUCTS[product]}
               className="inline-block italic text-accent"
               initial={{ y: "100%", opacity: 0, filter: "blur(6px)" }}
               animate={{ y: "0%", opacity: 1, filter: "blur(0px)" }}
               exit={{ y: "-100%", opacity: 0, filter: "blur(6px)" }}
               transition={{ type: "spring", bounce: 0, duration: 0.55 }}
             >
-              {VERBS[verb]}
+              {PRODUCTS[product]}
             </motion.span>
           </AnimatePresence>
         </motion.span>

@@ -6,6 +6,7 @@ import {
   defaultCompare,
   frameAtTime,
   HOOK_LETTERS,
+  JobProgressSchema,
   mapNoteFrame,
   noteCountsByShot,
   notesForHook,
@@ -24,13 +25,14 @@ import {
   type ReviseView,
 } from "@lore/shared";
 import { addPinNote, addShotNote, applyNotes, approveAndRender, deleteNote } from "@/app/app/projects/[id]/review/actions";
-import { createClient } from "@/lib/supabase/client";
+import { subscribeLive } from "@/lib/supabase/live";
 import { ActionBar } from "./action-bar";
 import { ComparePlayer } from "./compare-player";
 import { FramePlayer } from "./frame-player";
 import { HookTabs } from "./hook-tabs";
 import { NoteBox } from "./note-box";
 import { NotesSidebar } from "./notes-sidebar";
+import { PhoneViewToggle } from "./phone-view";
 import { PlayerControls } from "./player-controls";
 import { ShotStrip } from "./shot-strip";
 import type { PinDraft, ReviewState } from "./types";
@@ -53,6 +55,7 @@ export function ReviewWorkspace({ projectId, state, initialHook, canPro }: Props
     return out;
   }, [state.hooks]);
 
+  const [phoneView, setPhoneView] = useState(false);
   const [hook, setHook] = useState<HookLetter>(initialHook);
   const current = state.hooks.find((h) => h.hook === hook) ?? state.hooks[0]!;
   const timeline = current.timeline;
@@ -199,24 +202,21 @@ export function ReviewWorkspace({ projectId, state, initialHook, canPro }: Props
 
   // ---------------------------------------------- applying, approving, jobs --
   useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`review-${projectId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "jobs", filter: `project_id=eq.${projectId}` }, (e) => {
-        if (e.eventType === "DELETE") return;
-        const row = e.new as JobEventRow & { result?: { error?: string } | null };
-        setNow(Date.now());
-        if (row.type === "revise") {
-          setRevise({ id: row.id, status: row.status as ReviseView["status"], createdAt: row.created_at, error: row.result?.error ?? null });
-          return;
-        }
-        const view = toJobView(row);
-        if (view) setJobs((cur) => upsertJob(cur, view));
-      })
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    return subscribeLive((supabase) =>
+      supabase
+        .channel(`review-${projectId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "jobs", filter: `project_id=eq.${projectId}` }, (e) => {
+          if (e.eventType === "DELETE") return;
+          const row = e.new as JobEventRow & { result?: { error?: string } | null };
+          setNow(Date.now());
+          if (row.type === "revise") {
+            setRevise({ id: row.id, status: row.status as ReviseView["status"], createdAt: row.created_at, error: row.result?.error ?? null, label: JobProgressSchema.safeParse(row.progress).data?.label ?? null });
+            return;
+          }
+          const view = toJobView(row);
+          if (view) setJobs((cur) => upsertJob(cur, view));
+        })
+    );
   }, [projectId]);
 
   const activity = reviewActivity(jobs, revise, now);
@@ -234,7 +234,7 @@ export function ReviewWorkspace({ projectId, state, initialHook, canPro }: Props
     setApplying(false);
     if (!res.ok) return setError(res.error);
     setNow(Date.now());
-    setRevise({ id: "pending", status: "queued", createdAt: new Date().toISOString(), error: null });
+    setRevise({ id: "pending", status: "queued", createdAt: new Date().toISOString(), error: null, label: null });
     router.refresh();
   };
 
@@ -278,6 +278,7 @@ export function ReviewWorkspace({ projectId, state, initialHook, canPro }: Props
                 draft={draft}
                 nextPin={nextPin}
                 activeNoteId={activeNoteId}
+                phoneView={phoneView}
                 onFrame={onFrame}
                 onDraft={(d) => {
                   setActiveNoteId(null);
@@ -300,6 +301,7 @@ export function ReviewWorkspace({ projectId, state, initialHook, canPro }: Props
               <span className="hidden md:inline">← → step one frame (Shift: ten) · Space plays and pauses · </span>
               Pause, then {paused ? "click" : "tap or click"} the picture where something is wrong.
             </p>
+            <PhoneViewToggle on={phoneView} onChange={setPhoneView} />
           </div>
 
           <ShotStrip timeline={timeline} thumbs={state.thumbs} counts={counts} remade={remade} frame={frame} onSeek={seek} onRemake={toggleRemake} />

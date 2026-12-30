@@ -1,7 +1,7 @@
 import { ReportNarrativeSchema, type BrandBrief, type ReportNarrative, type ReportStats } from "@lore/shared";
 import { cachedBlock, createAnthropicClient, type ModelClient } from "../clients/anthropic";
 import { generateJson } from "../generate-json";
-import { avoidedWordProblems, briefBlock } from "./context";
+import { briefBlock } from "./context";
 import { BRAND_RULES } from "./rules";
 
 /** Numbers up to this are allowed anywhere ("three posts", "two hooks"); bigger ones must come from the stats. */
@@ -42,17 +42,10 @@ export function numbersNotInStats(narrative: ReportNarrative, stats: ReportStats
   return [...bad];
 }
 
-export function narrativeProblems(narrative: ReportNarrative, stats: ReportStats, brief: BrandBrief): string[] {
-  const out = numbersNotInStats(narrative, stats).map(
+export function narrativeProblems(narrative: ReportNarrative, stats: ReportStats): string[] {
+  return numbersNotInStats(narrative, stats).map(
     (n) => `"${n}" is not a number in the stats. Quote a number from the stats exactly, or leave numbers out. Never compute percentages or totals.`,
   );
-  out.push(
-    ...avoidedWordProblems(
-      [...narrativeTexts(narrative), ...narrative.next.map((x) => `${x.idea} ${x.hook_angle}`)].map((text, i) => ({ label: `Text ${i + 1}`, text })),
-      brief,
-    ),
-  );
-  return out;
 }
 
 /**
@@ -79,7 +72,7 @@ export async function writeReportNarrative(
     toolName: "submit_report",
     toolDescription: "Submit the monthly report narrative.",
     maxTokens: 3000,
-    check: (v) => narrativeProblems(v, input.stats, input.brief),
+    check: (v) => narrativeProblems(v, input.stats),
   });
   return value;
 }

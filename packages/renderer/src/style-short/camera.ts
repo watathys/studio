@@ -1,7 +1,7 @@
 // The camera for one shot: a framing (how far, which lens, which side) and one named move on real time. Pure math on
 // [x, y, z] tuples, so the hit map can ask where the camera was without three.js. Thys's rule from the Podium short
 // holds for every move: no zooms and no push-ins; a "push" is a slow arc at a steady distance.
-import type { Shot } from "@lore/shared";
+import type { Pace, Shot } from "@lore/shared";
 import type { V3 } from "./sets";
 
 export interface Cam {
@@ -10,6 +10,13 @@ export interface Cam {
   fov: number;
   roll: number;
 }
+
+/** How far a move goes, how much the hand shakes, how long one place melts into the next and a `match` glides, seconds, and how lively people are. */
+export const TEMPO: Readonly<Record<Pace, { move: number; hand: number; dissolve: number; glide: number; life: number }>> = {
+  calm: { move: 0.5, hand: 0.3, dissolve: 0.7, glide: 1.5, life: 0.6 },
+  steady: { move: 0.8, hand: 0.65, dissolve: 0.45, glide: 1.1, life: 0.85 },
+  lively: { move: 1, hand: 1, dissolve: 0.3, glide: 0.9, life: 1 },
+};
 
 const DEG = Math.PI / 180;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -40,6 +47,8 @@ export interface Rig {
   yaw: number;
   move: string;
   k: number;
+  /** how far the move goes, 1 = the whole way; less in a quiet video */
+  reach?: number;
   /** the shot's start and end, seconds */
   a: number;
   b: number;
@@ -72,6 +81,7 @@ export function rigFor(framing: Shot["camera"]["framing"], o: Omit<Rig, "dist" |
 export function camAt(r: Rig, t: number): Cam {
   const u = ease((t - r.a) / Math.max(0.1, r.b - r.a));
   const k = clamp01(r.k);
+  const m = r.reach ?? 1;
   let yaw = r.side * r.yaw;
   let dist = r.dist;
   let lift = 0;
@@ -80,40 +90,40 @@ export function camAt(r: Rig, t: number): Cam {
   let tgt: V3 = [...r.tgt];
   switch (r.move) {
     case "push":
-      yaw += r.side * (6 + 8 * k) * u;
+      yaw += r.side * m * (6 + 8 * k) * u;
       break;
     case "punch_in": {
       const settle = easeOut((t - r.a) / 0.45);
-      side = -r.side * (0.25 + 0.4 * k) * (1 - settle);
+      side = -r.side * (m < 1 ? 0.4 * m : 1) * (0.25 + 0.4 * k) * (1 - settle);
       break;
     }
     case "pull_out":
-      dist *= 1 + (0.25 + 0.5 * k) * u;
-      lift = 0.5 * k * u;
+      dist *= 1 + m * (0.25 + 0.5 * k) * u;
+      lift = m * 0.5 * k * u;
       break;
     case "crane_down":
-      lift = (1.2 + 2.5 * k) * (1 - u);
+      lift = m * (1.2 + 2.5 * k) * (1 - u);
       break;
     case "crane_up":
-      lift = (1.2 + 2.5 * k) * u;
-      dist *= 1 + 0.3 * k * u;
+      lift = m * (1.2 + 2.5 * k) * u;
+      dist *= 1 + m * 0.3 * k * u;
       break;
     case "tilt_reveal":
-      tgt = [tgt[0], tgt[1] + (1.5 + 2.5 * k) * (1 - u), tgt[2]];
+      tgt = [tgt[0], tgt[1] + m * (1.5 + 2.5 * k) * (1 - u), tgt[2]];
       break;
     case "orbit":
-      yaw += r.side * (15 + 30 * k) * (u - 0.5);
+      yaw += r.side * m * (15 + 30 * k) * (u - 0.5);
       break;
     case "track":
-      side = r.side * (0.6 + 1.6 * k) * (u - 0.5);
+      side = r.side * m * (0.6 + 1.6 * k) * (u - 0.5);
       break;
     case "swoop":
-      yaw += r.side * (20 + 25 * k) * (1 - u);
-      roll = r.side * 0.05 * (1 - u);
-      lift = 0.6 * (1 - u);
+      yaw += r.side * m * (20 + 25 * k) * (1 - u);
+      roll = m < 0.7 ? 0 : r.side * m * 0.05 * (1 - u);
+      lift = m * 0.6 * (1 - u);
       break;
     default:
-      yaw += r.side * 6 * u;
+      yaw += r.side * m * 6 * u;
   }
   const a0 = Math.atan2(r.facing[0], r.facing[1]) + yaw * DEG;
   const fx = Math.sin(a0);

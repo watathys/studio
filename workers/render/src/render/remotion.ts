@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { openBrowser, renderMedia, selectComposition, makeCancelSignal, type HeadlessBrowser } from "@remotion/renderer";
-import { resolutionSize, type HookLetter, type ShotList } from "@lore/shared";
+import { resolutionSize, type ShotList } from "@lore/shared";
 import { FRAME_TIMEOUT_MS } from "./clip";
 import type { ClipDriver, ClipHooks, ClipJob } from "./driver";
 import { browserOptions, getServeUrl, glBackend } from "./bundle";
@@ -21,12 +21,12 @@ export function remotionDriver(opts: { concurrency?: number } = {}): ClipDriver 
   const getBrowser = async () =>
     (browser ??= await openBrowser("chrome", browserOptions()));
 
-  async function composition(url: string, list: ShotList, hook: HookLetter, b: HeadlessBrowser): Promise<Composition> {
+  async function composition(url: string, { list, hook, footageUrls }: ClipJob, b: HeadlessBrowser): Promise<Composition> {
     // Keyed by the list's identity: a job passes the same object for all of its clips.
     const key = `${hook}:${(listIds.get(list) ?? listIds.set(list, ++nextId).get(list))}`;
     let c = compositions.get(key);
     if (!c) {
-      c = await selectComposition({ serveUrl: url, id: "StoryShort", inputProps: { shotList: list, hook }, puppeteerInstance: b });
+      c = await selectComposition({ serveUrl: url, id: "StoryShort", inputProps: { shotList: list, hook, footageUrls }, puppeteerInstance: b });
       compositions.set(key, c);
     }
     return c;
@@ -38,7 +38,7 @@ export function remotionDriver(opts: { concurrency?: number } = {}): ClipDriver 
     async render(job: ClipJob, hooks: ClipHooks) {
       const url = await getServeUrl();
       const b = await getBrowser();
-      const comp = await composition(url, job.list, job.hook, b);
+      const comp = await composition(url, job, b);
       const { cancelSignal, cancel } = makeCancelSignal();
       const onAbort = () => cancel();
       hooks.signal.addEventListener("abort", onAbort, { once: true });
@@ -47,7 +47,7 @@ export function remotionDriver(opts: { concurrency?: number } = {}): ClipDriver 
         await renderMedia({
           composition: comp,
           serveUrl: url,
-          inputProps: { shotList: job.list, hook: job.hook },
+          inputProps: { shotList: job.list, hook: job.hook, footageUrls: job.footageUrls },
           codec: "h264",
           outputLocation: job.out,
           frameRange: [job.from, job.to],

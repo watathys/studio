@@ -1,29 +1,31 @@
 // LOCAL TESTING ONLY. Brand mode on your own products, with the REAL model and the REAL website/files, and nothing
 // else real: storage is in memory, so your database is not touched, no video is rendered and nothing is posted.
-// What it shows you: the brief, the 30-day calendar, a week of scripts and hooks and captions, the way a founder
+// What it shows you: the brief, a batch of video ideas, scripts and hooks for the first few, the way a founder
 // would see them. Check them for anything untrue or off-brand before you invite anyone.
 //
 //   pnpm dogfood:brand -- --name "Kazzi Soda" --url https://example.com                       (the brief only: a web search for what people say, then the brief)
-//   pnpm dogfood:brand -- --name "Junbi" --file ../../../junbi/README.md --file docs.md --stage calendar
-//   pnpm dogfood:brand -- --name "Junbi" --file README.md --stage week --note "I fixed the sync bug that lost cards."
+//   pnpm dogfood:brand -- --name "Junbi" --file ../../../junbi/README.md --file docs.md --stage ideas
+//   pnpm dogfood:brand -- --name "Junbi" --file README.md --stage scripts --note "I fixed the sync bug that lost cards."
 //
-// Stages are cumulative and cost more as they go: brief (2 calls, the first searches the web) < calendar (about 3) < week (about 4 calls per video,
-// and the history videos search the web). The result is written to /tmp as markdown, and printed.
+// Stages are cumulative and cost more as they go: brief (2 calls, the first searches the web) < ideas (2) < scripts (2 per video, plus
+// Atonom for videos about something real). The result is written to /tmp as markdown, and printed.
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  approveItem,
+  addIdeas,
+  approveIdea,
   brandAi,
-  generateCalendar,
-  makeBrief,
-  makeWeek,
   fitSources,
+  generateVideo,
+  makeBrief,
   readWebsite,
+  writeScripts,
 } from "@lore/brand";
 import { MemoryBrandStore } from "@lore/brand/testing";
-import { CONTENT_KIND_LABELS, findAvoidedWords, type Brand, type SourceDoc } from "@lore/shared";
+import { research } from "../trigger/brand/deps";
+import { CONTENT_KIND_LABELS, notesOf, type Brand, type SourceDoc } from "@lore/shared";
 
 const { values } = parseArgs({
   options: {
@@ -36,10 +38,10 @@ const { values } = parseArgs({
   },
 });
 
-const STAGES = ["brief", "calendar", "week"] as const;
+const STAGES = ["brief", "ideas", "scripts"] as const;
 const stage = STAGES.indexOf(values.stage as (typeof STAGES)[number]);
 if (!values.name || stage < 0 || (!values.url && !values.file?.length)) {
-  console.error('Usage: --name "Brand" (--url https://… | --file README.md [--file …]) [--stage brief|calendar|week] [--note "what happened this week"]');
+  console.error('Usage: --name "Brand" (--url https://… | --file README.md [--file …]) [--stage brief|ideas|scripts] [--note "what happened this week"]');
   process.exit(1);
 }
 if (!process.env.ANTHROPIC_API_KEY) {
@@ -55,8 +57,8 @@ const now = () => new Date();
 const brand: Brand = {
   id: randomUUID(), workspace_id: randomUUID(), created_by: randomUUID(), name: values.name,
   source_kind: values.url ? "website" : "github", source_url: values.url ?? "https://github.com/local/files", github_installation_id: null, github_repo: null,
-  style_version_id: randomUUID(), voice_id: null, posts_per_week: 3, post_time: "18:00", timezone: values.zone!, auto_post: false, post_trial: true,
-  hold_flagged: true, social_account_id: null, created_at: now().toISOString(), updated_at: now().toISOString(),
+  style_version_id: randomUUID(), voice_id: null, post_time: "18:00", timezone: values.zone!, post_trial: true,
+  past_results: null, created_at: now().toISOString(), updated_at: now().toISOString(),
 };
 store.addBrand(brand);
 store.styles.set(brand.style_version_id!, { slug: "default", guide: undefined }); // real runs use the style the founder picked
@@ -92,39 +94,40 @@ brief.heard.forEach((q) => say(`  - "${q.quote}" (${q.situation}, ${q.where}: ${
 say(`- **The surprising angle:** ${brief.surprising_angle}`);
 brief.pillars.forEach((p, i) => say(`- **Pillar ${i + 1}, ${p.name}:** ${p.description}`));
 say(`- **Tone:** ${brief.tone}`);
-say(`- **Words to avoid:** ${brief.words_to_avoid.join(", ")}`);
 say(`- **Claims we must not make:**`);
 brief.claims_to_avoid.forEach((c) => say(`  - ${c}`));
 say(`- **Facts a video may state:**`);
 brief.facts.forEach((f) => say(`  - ${f.fact}${f.source ? ` (${f.source})` : ""}`));
 store.briefs.at(-1)!.approved = true; // you would read it first; here the point is to see what comes after
 
-// ---- 2. the calendar ----
+// ---- 2. the ideas ----
 if (stage >= 1) {
-  const cal = await generateCalendar({ store, ai, now }, { brandId: brand.id });
+  const ideas = await addIdeas({ store, finds: store, ai, ...research, log: (m, d) => console.error(m, d ?? "") }, { brandId: brand.id });
   say();
-  say(`## Calendar (${cal.created} ideas)`);
+  say(`## Video ideas (${ideas.created})`);
   say();
   for (const i of [...store.items.values()].sort((a, b) => a.slot - b.slot)) {
-    const hook = i.hook_draft as { spoken?: string; on_screen?: string; opening?: string; style?: string };
-    say(`- **${i.scheduled_for.slice(0, 10)}** · ${CONTENT_KIND_LABELS[i.kind]} · pillar ${i.pillar + 1} · ${i.title}`);
+    const { plan, sources } = notesOf(i);
+    say(`- ${CONTENT_KIND_LABELS[i.kind]} · pillar ${i.pillar + 1} · ${i.title}`);
     say(`  - ${i.idea}`);
-    if (hook.opening) say(`  - Opens on (${hook.style}): ${hook.opening}`);
-    say(`  - Hook draft: "${hook.spoken ?? ""}" / on screen: ${hook.on_screen ?? ""}`);
+    say(`  - Plan (not shown to the founder): ${plan}`);
+    sources.forEach((s) => say(`  - Story: ${s.title} [${s.url}]`));
   }
 }
 
-// ---- 3. a week of videos ----
+// ---- 3. the first scripts ----
+const TO_WRITE = 3;
 if (stage >= 2) {
   const notes = values.note ?? [];
   let n = 0;
   for (const i of store.items.values()) if (i.kind === "build_in_public" && notes[n]) i.founder_note = notes[n++]!;
-  const week = await makeWeek({ store, ai, now, log: (m, d) => console.error(m, d ?? "") }, { brandId: brand.id, actor: brand.created_by, days: 14 });
+  const wanted = [...store.items.values()].filter((i) => i.kind !== "build_in_public" || i.founder_note).slice(0, TO_WRITE);
+  for (const i of wanted) await approveIdea(store, i.id);
+  const written = await writeScripts({ store, ai, ...research, now, log: (m, d) => console.error(m, d ?? "") }, { brandId: brand.id, actor: brand.created_by });
   say();
-  say(`## Videos made (${week.made.length}), skipped (${week.skipped.length}), failed (${week.failed.length})`);
-  for (const s of week.skipped) say(`- Skipped: ${store.items.get(s.itemId)?.title}: ${s.reason}`);
-  for (const f of week.failed) say(`- Failed: ${store.items.get(f.itemId)?.title}: ${f.error}`);
-  for (const id of week.made) {
+  say(`## Scripts written (${written.made.length}), failed (${written.failed.length})`);
+  for (const f of written.failed) say(`- Failed: ${store.items.get(f.itemId)?.title}: ${f.error}`);
+  for (const id of written.made) {
     const item = store.items.get(id)!;
     const project = store.projects.get(item.project_id!)!;
     const script = project.scripts.at(-1)!.lines;
@@ -138,10 +141,9 @@ if (stage >= 2) {
     say("**Hooks**");
     project.hooks.forEach((h) => say(`- ${h.letter} (${h.formula}): "${h.spoken}" / on screen: ${h.on_screen}`));
     say();
-    say(`**Caption:** ${item.caption}`);
-    const bad = findAvoidedWords([...script.map((l) => l.line), item.caption, ...project.hooks.map((h) => h.spoken)].join(" "), brief.words_to_avoid);
-    say(bad.length ? `**Uses words the brand avoids: ${bad.join(", ")}**` : "No avoided words.");
-    await approveItem({ store, startVoice: async () => {}, recommendVoice: async () => "voice" }, { itemId: id }).catch((e) => say(`Approval check: ${e.message}`));
+    await generateVideo({ store, startVoice: async () => {}, recommendVoice: async () => "voice", check: (i) => ai.check(i, { readPage: research.readPage }) }, { itemId: id })
+      .then(({ review }) => review?.changes.forEach((c) => say(`- Fact check, ${c.item}: "${c.before}" is now "${c.after}". ${c.why}`)))
+      .catch((e: Error) => say(`Generate check: ${e.message}`));
   }
 }
 

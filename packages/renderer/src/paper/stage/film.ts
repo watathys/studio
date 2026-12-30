@@ -16,12 +16,22 @@ import { Person } from "./person";
 import { folding, grows, meshOf, rising, turns, type Clock, type Piece } from "./rise";
 import { buildRoom, fenceAlong, housePiece, roundTree, Shed, towerPiece, wilds, type Room } from "./rooms";
 import { placedKit } from "./things";
+import { BED, SEATED } from "../../made/stage";
+import { dressIn } from "../../made/palette";
+import type { Solid } from "../../made/solid";
+import { asleepShut } from "../../flat/posture";
+import { PAPERS } from "../world";
+import { Kit } from "./kit";
+import { build } from "./made";
 
 /** Seconds a season takes to spread over the ground. */
 const SPREAD = 1.5;
 /** Seconds until every plant of a meadow is up (see GROW in plants.ts). */
 const GROWN = 1.05;
 const FAR = 99; // "long ago", for what stood there before the film began
+
+const cardOf = (solids: readonly Solid[]): Kit => { const k = new Kit(); build(k, solids); return k; };
+const inHand = (solids: readonly Solid[]): Kit => { const k = new Kit(); k.at([0, 0.03, 0.05], () => build(k, solids), [-0.15, 0.1, 0]); return k; };
 
 interface Thing { piece: Piece; deer?: { d: Deer; seed: number }[] }
 /** The open land to one side of a place. The right one makes room when the next place rises there. */
@@ -175,12 +185,18 @@ export class PaperFilm {
       p.group.rotation.y += (1 - Math.min(1, g)) * 2.6;
     };
     s.cast.forEach((c: PaperCast) => {
-      const spec = CAST_BY_ID[c.char].spec;
-      const p = get(`${c.char}/${c.slot}/${c.part.holds ?? ""}`, () => new Person(spec, this.card, this.weather, c.part.holds, c.part.seed));
+      const own = CAST_BY_ID[c.wears?.like ?? c.char].spec;
+      const p = get(`${c.char}/${c.slot}/${c.part.holds ?? ""}`, () => new Person(c.lies ? { ...own, hat: undefined } : c.wears ? dressIn(PAPERS, own, c.wears) : own, this.card, this.weather, c.held?.made ? inHand(c.held.made.solids) : c.part.holds, c.part.seed));
       const began = c.down !== null && s.before ? s.before.a : s.a;
       const spot = castSpot(c, t - began);
-      p.pose(actAt(c.part, t - began), { h: c.h, walk: spot.walking, t });
+      const act = actAt(c.part, t - began);
+      p.pose(c.lies ? asleepShut(act, c.part.face) : act, { h: c.h, walk: spot.walking, t });
       put(p, spot.x, spot.z, clock(t, c.up, c.down));
+      if (c.sits) p.group.position.y -= SEATED;
+      if (c.lies) { p.tuck(); // on the side, face to us, the head on the pillow
+        p.group.rotation.set(-1, 0, Math.PI / 2 - 0.08);
+        p.group.position.set(BED.x + BED.long / 2 - 0.22, BED.high + 0.2, BED.z - 0.04);
+      }
     });
     s.extras.forEach((e: PaperExtra, i) => {
       const p = get(`extra/${i}/${e.who}`, () => new Person(EXTRAS[e.who], this.card, this.weather, undefined, e.seed));
@@ -218,7 +234,7 @@ export class PaperFilm {
       case "young_tree": return { piece: roundTree(this.shed, q.x, q.z, 2, q.seed) };
       case "deer": { const d = new Deer(this.card); return { piece: turns(d.group, { ...spot, turn: q.turn > 0 ? 0.15 : Math.PI - 0.15 }), deer: [{ d, seed: q.seed }] }; }
       case "herd": return this.herd(q);
-      default: return { piece: grows([meshOf(placedKit(q.id) ?? placedKit("crate")!, this.card)], { ...spot, turn: q.turn * 0.22 }) };
+      default: return { piece: grows([meshOf(q.def.made ? cardOf(q.def.made.solids) : placedKit(q.id) ?? placedKit("crate")!, this.card)], { ...spot, turn: q.turn * 0.22 }) };
     }
   }
   private herd(q: PaperPlaced): Thing {

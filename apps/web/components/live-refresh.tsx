@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { subscribeLive } from "@/lib/supabase/live";
 
 /**
  * Refreshes the page when this project's jobs or renders change (Supabase Realtime), so the voice and
@@ -14,7 +14,6 @@ import { createClient } from "@/lib/supabase/client";
 export function LiveRefresh({ projectId }: { projectId: string }) {
   const router = useRouter();
   useEffect(() => {
-    const supabase = createClient();
     const refresh = () => router.refresh();
     const seen = new Map<string, string>();
     const onJob = (e: { eventType: string; new: Record<string, unknown> }) => {
@@ -25,14 +24,12 @@ export function LiveRefresh({ projectId }: { projectId: string }) {
       refresh();
     };
     const filter = `project_id=eq.${projectId}`;
-    const channel = supabase
-      .channel(`project-${projectId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "jobs", filter }, onJob)
-      .on("postgres_changes", { event: "*", schema: "public", table: "renders", filter }, refresh)
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    return subscribeLive((supabase) =>
+      supabase
+        .channel(`project-${projectId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "jobs", filter }, onJob)
+        .on("postgres_changes", { event: "*", schema: "public", table: "renders", filter }, refresh)
+    );
   }, [projectId, router]);
   return null;
 }

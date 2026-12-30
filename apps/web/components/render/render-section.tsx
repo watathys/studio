@@ -23,7 +23,7 @@ import {
 import { renderFinal, rerunPipeline } from "@/app/app/projects/[id]/render-actions";
 import { NotifyButton } from "@/components/render/notify-button";
 import { Button } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/client";
+import { subscribeLive } from "@/lib/supabase/live";
 import { cn } from "@/lib/utils";
 
 type Video = { hook: HookLetter; kind: "draft" | "final"; url: string };
@@ -60,22 +60,19 @@ export function RenderSection({ projectId, initialJobs, initialShots, videos, ca
   useEffect(() => setShots(initialShots), [initialShots]);
 
   useEffect(() => {
-    const supabase = createClient();
     const filter = `project_id=eq.${projectId}`;
-    const channel = supabase
-      .channel(`render-${projectId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "jobs", filter }, (e) => {
-        const view = e.eventType === "DELETE" ? null : toJobView(e.new as JobEventRow);
-        if (view) setJobs((cur) => upsertJob(cur, view));
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "render_shots", filter }, (e) => {
-        const view = e.eventType === "DELETE" ? null : toShotView(e.new as ShotEventRow);
-        if (view) setShots((cur) => upsertShot(cur, view));
-      })
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    return subscribeLive((supabase) =>
+      supabase
+        .channel(`render-${projectId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "jobs", filter }, (e) => {
+          const view = e.eventType === "DELETE" ? null : toJobView(e.new as JobEventRow);
+          if (view) setJobs((cur) => upsertJob(cur, view));
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "render_shots", filter }, (e) => {
+          const view = e.eventType === "DELETE" ? null : toShotView(e.new as ShotEventRow);
+          if (view) setShots((cur) => upsertShot(cur, view));
+        })
+    );
   }, [projectId]);
 
   const steps = useMemo(() => pipelineSteps(jobs), [jobs]);

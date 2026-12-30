@@ -1,101 +1,61 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { IdSchema } from "@lore/shared";
+import { loadAccount, markPosted, postNow, PublishError, scheduleVideo, TikTokAdapter, tokenRefresher, unscheduleVideo, type CreatorInfo } from "@lore/brand";
+import { ScheduleSchema, type Schedule } from "@lore/shared";
+import { getSocialEnv } from "@lore/shared/env";
 import { failResult as fail, UserError, type ActionResult } from "@/lib/action-helpers";
-import { brandOrThrow } from "@/lib/brands/context";
-import { enqueueBrandJob } from "@/lib/brands/jobs";
+import { brandOrThrow, itemOrThrow } from "@/lib/brands/context";
+import { brandDeps } from "@/lib/brands/deps";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const paths = (brandId: string) => {
-  revalidatePath(`/app/brands/${brandId}`);
-  revalidatePath(`/app/brands/${brandId}/calendar`);
-  revalidatePath(`/app/brands/${brandId}/queue`);
-};
+type Item = Awaited<ReturnType<typeof itemOrThrow>>["item"];
 
-async function requireApprovedBrief(supabase: Awaited<ReturnType<typeof brandOrThrow>>["supabase"], brandId: string) {
-  const { data } = await supabase.from("brand_briefs").select("id").eq("brand_id", brandId).eq("status", "approved").limit(1).maybeSingle();
-  if (!data) throw new UserError("Approve the Brand Brief first. Everything is written from it.");
-}
-
-/** Plans the next 30 days. Open ideas are replaced; anything already being made or posted stays. */
-export async function planCalendar(brandId: string): Promise<ActionResult> {
+/** Runs one change to a video the user may touch, then refreshes everything about the brand. */
+async function change(brandId: string, itemId: string, work: (item: Item) => Promise<unknown>): Promise<ActionResult> {
   try {
-    const { supabase, user, brand } = await brandOrThrow(brandId);
-    await requireApprovedBrief(supabase, brand.id);
-    await enqueueBrandJob(brand.id, "calendar", {}, user.id);
-    paths(brand.id);
+    const { brand, item } = await itemOrThrow(brandId, itemId);
+    await work(item);
+    revalidatePath(`/app/brands/${brand.id}`, "layout");
     return { ok: true };
   } catch (e) {
     return fail(e);
   }
 }
 
-/** "Make this week": a project for every idea due in the next seven days, left in the approval queue. */
-export async function makeThisWeek(brandId: string): Promise<ActionResult> {
-  try {
-    const { supabase, user, brand } = await brandOrThrow(brandId);
-    await requireApprovedBrief(supabase, brand.id);
-    await enqueueBrandJob(brand.id, "week", { days: 7 }, user.id);
-    paths(brand.id);
-    return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+/** Puts a finished video on a day, or moves it. */
+export async function putOnDay(brandId: string, itemId: string, schedule: Schedule): Promise<ActionResult> {
+  return change(brandId, itemId, (item) => scheduleVideo(brandDeps().stores.schedule, { brandId: item.brand_id, itemId: item.id, schedule }));
 }
 
-/** Makes one idea now (instead of waiting for its week). */
-export async function makeOne(brandId: string, itemId: string): Promise<ActionResult> {
-  try {
-    const { supabase, user, brand } = await brandOrThrow(brandId);
-    await requireApprovedBrief(supabase, brand.id);
-    const id = IdSchema.parse(itemId);
-    await enqueueBrandJob(brand.id, "week", { itemIds: [id] }, user.id);
-    paths(brand.id);
-    return { ok: true };
-  } catch (e) {
-    return fail(e);
-  }
+/** "Post now": goes out with the next pass, within five minutes. */
+export async function postItNow(brandId: string, itemId: string, postsRaw: Schedule["posts"]): Promise<ActionResult> {
+  return change(brandId, itemId, (item) => {
+    const posts = ScheduleSchema.shape.posts.safeParse(postsRaw);
+    if (!posts.success) throw new UserError("Choose where to post it.");
+    return postNow(brandDeps().stores.schedule, { brandId: item.brand_id, itemId: item.id, posts: posts.data });
+  });
 }
 
-const MAX_NOTE = 2000;
+export async function takeOffCalendar(brandId: string, itemId: string): Promise<ActionResult> {
+  return change(brandId, itemId, (item) => unscheduleVideo(brandDeps().stores.schedule, item.id));
+}
 
-/** Build-in-public clips are written from what really happened. This is where the founder says it. */
-export async function saveFounderNote(brandId: string, itemId: string, note: string): Promise<ActionResult> {
+/** For a video the founder posted by hand. */
+export async function markAsPosted(brandId: string, itemId: string): Promise<ActionResult> {
+  return change(brandId, itemId, (item) => markPosted(brandDeps().stores.schedule, item.id));
+}
+
+/** What TikTok lets this brand's account choose right now. TikTok wants it asked for every post. */
+export async function tiktokChoices(brandId: string): Promise<ActionResult<{ info: CreatorInfo }>> {
   try {
     const { supabase, brand } = await brandOrThrow(brandId);
-    const id = IdSchema.parse(itemId);
-    const text = note.trim();
-    if (text.length > MAX_NOTE) throw new UserError(`Keep it under ${MAX_NOTE} characters.`);
-    const mine = await supabase.from("brand_items").select("id").eq("id", id).eq("brand_id", brand.id).maybeSingle();
-    if (!mine.data) throw new UserError("That idea was not found.");
-    // Only before it is written: after that, "Write it again" in the queue uses the note.
-    const r = await createAdminClient().from("brand_items").update({ founder_note: text }).eq("id", id).in("status", ["idea", "in_review"]).select("id");
-    if (r.error) throw new Error(r.error.message);
-    if (!r.data.length) throw new UserError("This one is already approved, so the note can no longer change it.");
-    paths(brand.id);
-    return { ok: true };
+    const { data: link, error } = await supabase.from("brand_accounts").select("social_account_id").eq("brand_id", brand.id).eq("platform", "tiktok").maybeSingle();
+    if (error) throw new Error(`account query failed: ${error.message}`);
+    const account = link && (await loadAccount(createAdminClient(), link.social_account_id, tokenRefresher(getSocialEnv())));
+    if (!account) throw new UserError("Connect TikTok again in Settings first.");
+    return { ok: true, info: await new TikTokAdapter().creatorInfo(account) };
   } catch (e) {
-    return fail(e);
-  }
-}
-
-/** Drops an idea from the calendar (and back again). Nothing is deleted. */
-export async function setSkipped(brandId: string, itemId: string, skip: boolean): Promise<ActionResult> {
-  try {
-    const { supabase, brand } = await brandOrThrow(brandId);
-    const id = IdSchema.parse(itemId);
-    const mine = await supabase.from("brand_items").select("id, project_id").eq("id", id).eq("brand_id", brand.id).maybeSingle();
-    if (!mine.data) throw new UserError("That idea was not found.");
-    const admin = createAdminClient();
-    const r = skip
-      ? await admin.from("brand_items").update({ status: "skipped" }).eq("id", id).in("status", ["idea", "in_review"]).select("id")
-      : await admin.from("brand_items").update({ status: mine.data.project_id ? "in_review" : "idea" }).eq("id", id).eq("status", "skipped").select("id");
-    if (r.error) throw new Error(r.error.message);
-    if (!r.data.length) throw new UserError(skip ? "This one is already approved and can no longer be dropped here." : "This one is not dropped.");
-    paths(brand.id);
-    return { ok: true };
-  } catch (e) {
-    return fail(e);
+    return fail(e instanceof PublishError ? new UserError(e.message) : e);
   }
 }

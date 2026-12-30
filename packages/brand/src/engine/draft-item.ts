@@ -1,21 +1,30 @@
-import { FORMAT_OF_KIND, type Brand, type BrandBrief, type BrandItem, type Hook, type ScriptLine } from "@lore/shared";
+import { notesOf, PURPOSES, type Brand, type BrandBrief, type BrandItem, type Hook, type ScriptBasis, type ScriptLine, type ScriptStage, type ScriptVersion, type VideoResults } from "@lore/shared";
 import type { BrandAi } from "./ai";
-import type { StyleInfo, WeekStore } from "./store";
+import { BrandError } from "./errors";
+import { openProject } from "./open-project";
+import { readyAd } from "./ready-ad";
+import { writeScript, type ResearchDeps } from "./script";
+import type { StyleInfo, ScriptStore } from "./store";
 
-/** The best of five hooks by score; on a tie, the earlier letter (A and B always use the lead formulas). */
+/** The best hook by score; on a tie, the earlier letter. */
 export function pickHook(hooks: readonly Hook[]): Hook {
   const best = [...hooks].sort((a, b) => b.score - a.score || a.letter.localeCompare(b.letter))[0];
   if (!best) throw new RangeError("no hooks to pick from");
   return best;
 }
 
-export type DraftContext = {
-  store: WeekStore;
+export type DraftContext = ResearchDeps & {
+  store: ScriptStore;
   ai: BrandAi;
   brand: Brand;
   brief: { id: string; body: BrandBrief };
   style: StyleInfo;
   actor: string;
+  now: Date;
+  /** How earlier videos did, for the writer to learn from. */
+  results?: VideoResults;
+  onStage?: (itemId: string, stage: ScriptStage) => void;
+  log?: (message: string, data?: Record<string, unknown>) => void;
 };
 
 /** True when a build-in-public item still needs the founder to say what happened. */
@@ -23,72 +32,74 @@ export const needsFounderNote = (item: Pick<BrandItem, "kind" | "founder_note">)
   item.kind === "build_in_public" && item.founder_note.trim().length < 10;
 
 /**
- * Writes the script, five hooks and caption for one calendar item, in the brand's voice. Makes the project if the item
+ * Writes one approved idea in several ways, each with its hooks. The recommended one is saved as the
+ * script; the rest go along in what is returned, for the owner to pick from. Makes the project if the item
  * has none; picks up where an earlier attempt stopped if it has. Leaves the item in review with the best hook chosen.
- * `rewrite` makes a new script version for an item already in review.
+ * `rewrite` makes a new script version for an item already in review. Returns what the script rests on (null when an
+ * earlier attempt had already written it, and for a spec ad, which has no script).
  */
-export async function draftItem(ctx: DraftContext, item: BrandItem, opts: { rewrite?: boolean } = {}): Promise<void> {
-  const { store, ai, brand, brief, style } = ctx;
-  const from = opts.rewrite ? "in_review" : "idea";
+export async function draftItem(ctx: DraftContext, item: BrandItem, opts: { rewrite?: boolean } = {}): Promise<ScriptBasis | null> {
+  const { store, brand, brief } = ctx;
+  const from = opts.rewrite ? "in_review" : "scripting";
 
-  let projectId = item.project_id;
-  if (!projectId) {
-    projectId = await store.createProject({
-      workspaceId: brand.workspace_id,
-      createdBy: ctx.actor,
-      title: item.title,
-      format: FORMAT_OF_KIND[item.kind],
-      idea: item.idea,
-      styleVersionId: brand.style_version_id,
-      lengthS: item.length_s,
-      voiceId: brand.voice_id,
-    });
-    if (!(await store.linkProject(item.id, projectId))) {
-      await store.deleteProject(projectId); // lost the race to another run: leave theirs
-      return;
-    }
+  if (item.purpose === "spec_ad") {
+    if (opts.rewrite) throw new BrandError("A spec ad has no script to write again. Change what it should cover instead.");
+    await readyAd(store, { brand, item, actor: ctx.actor });
+    return null;
   }
 
-  const brandCtx = { brief: brief.body, kind: item.kind, founderNote: item.founder_note.trim() || undefined } as const;
+  const projectId = await openProject(store, brand, item, ctx.actor);
+  if (!projectId) return null;
+
   let lines: ScriptLine[];
   let hooks: Hook[];
+  let basis: ScriptBasis | null = null;
+  let written: ScriptVersion[] = [];
 
   const existing = opts.rewrite ? null : await store.loadDraft(projectId);
   if (existing?.scriptId && existing.hasHooks) {
     [lines, hooks] = await Promise.all([store.loadScriptLines(projectId), store.loadHooks(projectId)]);
   } else {
-    const script = await ai.script(
-      {
-        idea: scriptIdea(item),
-        format: FORMAT_OF_KIND[item.kind],
-        lengthS: item.length_s,
-        styleSlug: style.slug,
-        audience: brief.body.who_its_for,
-      },
-      { styleGuide: style.guide, brand: brandCtx },
-    );
-    lines = script.lines;
-    hooks = await ai.hooks(lines, { styleSlug: style.slug, styleGuide: style.guide, brand: brandCtx });
+    const script = await writeScript(ctx, {
+      brandName: brand.name,
+      brief: brief.body,
+      kind: item.kind,
+      topic: scriptIdea(item),
+      notes: notesOf(item),
+      founderNote: item.founder_note.trim() || undefined,
+      lengthS: item.length_s,
+      results: ctx.results,
+      earlierHooks: await store.loadEarlierHooks(brand.id),
+      now: ctx.now,
+      onStage: (stage) => ctx.onStage?.(item.id, stage),
+      log: ctx.log,
+    });
+    ({ basis, versions: written } = script);
+    ({ lines, hooks } = script.versions[0]);
+    // Writing takes a while. If the founder approved or dropped the old version meanwhile, that stands.
+    const [current] = await store.loadItems(brand.id, [item.id]);
+    if (current?.status !== from) throw new BrandError("This video moved on while it was being written, so nothing was changed.");
     await store.saveDraft(projectId, lines, hooks);
   }
 
   const chosen = pickHook(hooks);
-  const caption = await ai.caption({ brief: brief.body, kind: item.kind, title: item.title, hookSpoken: chosen.spoken, lines });
   const moved = await store.transition(item.id, from, {
     status: "in_review",
     chosen_hook: chosen.letter,
     hook_spoken: chosen.spoken,
     hook_formula: chosen.formula,
-    caption,
     note: null,
   });
   if (!moved) throw new Error("This item changed while it was being written.");
+  return basis && { ...basis, versions: written };
 }
 
-/** What the script is written from: the calendar idea, with the hook draft as the angle the founder liked. */
+/** What the script is written from: the idea, with the hook draft as the angle the founder liked. */
 function scriptIdea(item: BrandItem): string {
-  const draft = item.hook_draft as { spoken?: string; opening?: string } | null;
-  const opening = draft?.opening ? `\nOpen on this scene, what the viewer sees first: ${draft.opening}` : "";
-  const angle = draft?.spoken ? `\nThe calendar's draft hook, for the angle only (the real hooks are written later): "${draft.spoken}"` : "";
-  return `${item.title}\n${item.idea}${opening}${angle}`;
+  const draft = notesOf(item);
+  const plan = draft.plan ? `\nThe plan for it: ${draft.plan}` : "";
+  const opening = draft.opening ? `\nOpen on this scene, what the viewer sees first: ${draft.opening}` : "";
+  const angle = draft.spoken ? `\nThe idea's draft hook, for the angle only (write better ones): "${draft.spoken}"` : "";
+  const purpose = item.purpose ? `\nWhat this video is for: ${PURPOSES[item.purpose].brief}` : "";
+  return `${item.title}\n${item.idea}${plan}${purpose}${opening}${angle}`;
 }

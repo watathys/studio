@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANTERN_PRO_FACES, LANTERN_PRO_POSES, type ShotList } from "@lore/shared";
+import { LANTERN_PRO_FACES, LANTERN_PRO_POSES, paceOf, type ShotList } from "@lore/shared";
 import { CAST as EXISTENTIAL_CAST } from "../existential/cast";
 import { phrases } from "../existential/Lettering";
 import { STYLE as EXISTENTIAL } from "../existential/style";
@@ -7,6 +7,7 @@ import { actAt, gestureOf, nextPose, type Accent, type Entrance, type Part } fro
 import { FRAME, toScreen } from "../flat/camera";
 import { figureParts } from "../flat/figure";
 import { buildFlatPlan, castBox, flatViewAt, type FlatStyle } from "../flat/plan";
+import { PROP_BY_ID } from "../flat/props";
 import { faceOf, poseOf } from "../flat/rig";
 import { fitText } from "../flat/text";
 import { FRAMES, transitionAt, type Transition, type TransKind } from "../flat/transitions";
@@ -16,10 +17,17 @@ import { CAST as MID_CENTURY_CAST } from "../midcentury/cast";
 import { LOOK } from "../midcentury/palette";
 import { STYLE as MID_CENTURY } from "../midcentury/style";
 import { plannerFor } from "../planners";
-import { existentialStory, impastoStory, midCenturyStory, retroAnimeStory, rubberHoseStory, stickFigureStory, watercolorStory, woodblockStory } from "../samples";
+import { existentialStory, folkArtStory, impastoStory, lightPaintingStory, midCenturyStory, paperCutoutStory, retroAnimeStory, rubberHoseStory, stickFigureStory, watercolorStory, woodblockStory } from "../samples";
 import { CAST as ANIME_CAST } from "../anime/cast";
 import { ANIME_LOOK } from "../anime/look";
 import { STYLE as RETRO_ANIME } from "../anime/style";
+import { CUTOUT_LOOK } from "../cutout/look";
+import { STYLE as PAPER_CUTOUT } from "../cutout/style";
+import { FOLK_ART_LOOK } from "../folk-art/look";
+import { STYLE as FOLK_ART } from "../folk-art/style";
+import { LIGHT_PAINTING_LOOK } from "../light-painting/look";
+import { STYLE as LIGHT_PAINTING } from "../light-painting/style";
+import { energy, flow, waves } from "../light-painting/threads";
 import { limb, type Pt } from "../flat/geom";
 import type { Look } from "../flat/look";
 import { MID_CENTURY_LOOK } from "../midcentury/look";
@@ -35,7 +43,8 @@ import { STYLE as WOODBLOCK } from "../woodblock/style";
 const HOOKS = ["A", "B", "C", "D", "E"] as const;
 const STYLES: readonly (readonly [string, FlatStyle, ShotList])[] = [["mid-century", MID_CENTURY, midCenturyStory], ["impasto", IMPASTO, impastoStory], ["existential", EXISTENTIAL, existentialStory],
   ["rubber-hose", RUBBER_HOSE, rubberHoseStory], ["stick-figure", STICK_FIGURE, stickFigureStory],
-  ["watercolor", WATERCOLOR, watercolorStory], ["retro-anime", RETRO_ANIME, retroAnimeStory], ["woodblock", WOODBLOCK, woodblockStory]];
+  ["watercolor", WATERCOLOR, watercolorStory], ["retro-anime", RETRO_ANIME, retroAnimeStory], ["woodblock", WOODBLOCK, woodblockStory],
+  ["folk-art", FOLK_ART, folkArtStory], ["light-painting", LIGHT_PAINTING, lightPaintingStory], ["paper-cutout", PAPER_CUTOUT, paperCutoutStory]];
 
 describe.each(STYLES)("%s plan", (slug, style, list) => {
   it("is the planner the app picks for the style's lists", () => {
@@ -81,6 +90,10 @@ describe.each(STYLES)("%s plan", (slug, style, list) => {
   it.each(HOOKS)("hook %s: never repeats a transition back to back, and uses many", (hook) => {
     const kinds = buildFlatPlan(style, list, hook).shots.filter((s) => s.enter === "trans" || s.enter === "cut").map((s) => s.trans?.kind ?? "cut");
     const changes = buildFlatPlan(style, list, hook).shots.filter((s) => s.trans).map((s) => s.trans!.kind);
+    if (style.softChanges && paceOf(style.slug) !== "lively") { // a peaceful style that wants only a few quiet ways, over and over
+      for (const k of kinds) expect(style.softChanges).toContain(k);
+      return;
+    }
     changes.forEach((k, i) => expect(k).not.toBe(changes[i - 1]));
     expect(new Set(kinds).size).toBeGreaterThanOrEqual(Math.min(5, kinds.length - 1));
   });
@@ -121,7 +134,7 @@ function checkLook<S>(look: Look<S>, style: FlatStyle): void {
   expect(look.extras).toHaveLength(style.extras);
   for (const spec of [...Object.values(look.cast).map((c) => c.spec), ...look.extras]) {
     for (const pose of LANTERN_PRO_POSES) for (const face of LANTERN_PRO_FACES) for (const facing of [-1, 1] as const) {
-      const g = look.parts(spec, { g: gestureOf(pose.id, face.id), facing, holds: "phone" }, "night");
+      const g = look.parts(spec, { g: gestureOf(pose.id, face.id), facing, holds: PROP_BY_ID.phone! }, "night");
       const all = [...g.behind, ...g.body, ...g.head, ...g.front];
       if (!all.every((s) => s.p.length > 2 && s.p.flat().every(Number.isFinite))) throw new Error(`${pose.id} ${face.id}: not a drawable shape`);
       for (const s of all) if (!/^#[0-9a-f]{6}$/i.test(look.color(s, "person", "night"))) throw new Error(`no paint for ${s.c}`);
@@ -140,7 +153,31 @@ describe("every canvas look", () => {
     checkLook(WATERCOLOR_LOOK, WATERCOLOR);
     checkLook(ANIME_LOOK, RETRO_ANIME);
     checkLook(WOODBLOCK_LOOK, WOODBLOCK);
+    checkLook(FOLK_ART_LOOK, FOLK_ART);
+    checkLook(LIGHT_PAINTING_LOOK, LIGHT_PAINTING);
+    checkLook(CUTOUT_LOOK, PAPER_CUTOUT);
   }, 60_000);
+});
+
+describe("threads of light", () => {
+  it("share the same light out over a longer line, and never go dark", () => {
+    expect(energy(100)).toBe(1);
+    expect(energy(900)).toBeLessThan(energy(600));
+    expect(energy(1e6)).toBeGreaterThan(0.2);
+  });
+  it("follow a form the long way, closer together at its edges", () => {
+    const threads = flow({ x0: 0, y0: 0, x1: 100, y1: 400 }, 9, 0, 0);
+    expect(threads).toHaveLength(9);
+    for (const p of threads) expect(p[p.length - 1]![1] - p[0]![1]).toBe(400);
+    const x = threads.map((p) => p.reduce((s, q) => s + q[0], 0) / p.length);
+    expect(x[1]! - x[0]!).toBeLessThan(x[5]! - x[4]!);
+  });
+  it("lie flatter and closer on the water towards the horizon", () => {
+    const w = waves(1000, 1900, 0, 1080, 20, 1.3, 2);
+    expect(w.every(({ p }) => p.flat().every(Number.isFinite))).toBe(true);
+    const mid = w.map(({ p }) => p.reduce((s, q) => s + q[1], 0) / p.length);
+    expect(mid[2]! - mid[0]!).toBeLessThan(mid[19]! - mid[17]!);
+  });
 });
 
 describe("limb", () => {

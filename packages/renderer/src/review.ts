@@ -22,6 +22,7 @@ const gap = (o: HitObject, x: number, y: number) =>
  * Uses the renderer's hit map, so it points at what the camera really sees, whip pans included.
  */
 export function locate(list: ShotList, hook: HookLetter, frame: number, x: number, y: number): Located {
+  if (list.film) return { shotId: filmShotAt(list, hook, frame), object: null }; // built in code: nothing here knows what is where
   const map = hitmapAt(plannerFor(list), list, hook, frame);
   const px = x * FRAME_W;
   const py = y * FRAME_H;
@@ -31,6 +32,11 @@ export function locate(list: ShotList, hook: HookLetter, frame: number, x: numbe
     obj = near?.o;
   }
   return { shotId: map.shotId, object: obj ? { id: obj.id, name: obj.name, kind: obj.kind } : null };
+}
+
+function filmShotAt(list: ShotList, hook: HookLetter, frame: number): string {
+  const { shots } = buildTimeline(list, hook);
+  return (shots.find((p) => frame < p.b) ?? shots[shots.length - 1]!).shot.id;
 }
 
 /** One hook's video as the review page needs it: fps, length, and the frames of every shot. */

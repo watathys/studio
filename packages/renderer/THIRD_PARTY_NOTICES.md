@@ -125,3 +125,99 @@ SOFTWARE.
 
 Fonts of the flat styles in `public/fonts`: Fredoka, Playfair Display and Libre Caslon Text, SIL Open Font License 1.1 (`OFL-Fredoka.txt`,
 `OFL-PlayfairDisplay.txt`, `OFL-LibreCaslonText.txt`).
+
+## code-animation-skill (MIT)
+
+Two styles build on **code-animation-skill** by **krisuuu2** (<https://github.com/krisuuu2/code-animation-skill>):
+
+- Folk art: `src/folk-art/brush.ts`, `flora.ts` and `gouache.ts` port its loaded brush, its flowers and leaves and its
+  paint-and-paper shader to TypeScript.
+- Light painting: `src/light-painting/` follows its written recipe (threads only, a hidden mask, thinner light on longer
+  lines). The code is our own.
+
+The people, places, planner, guides and samples are our own; none of its films are included. Released under the MIT licence:
+
+```
+MIT License
+
+Copyright (c) 2026 krisuuu2
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## reels-edit (MIT)
+
+The Paper cutout style (`src/cutout/`) comes from the `paper-cutout-explainer` recipe of **reels-edit** by its contributors
+(<https://github.com/ryansimmpson/reels-edit>, commit `efac437`): `paper.ts` ports its torn edge, its torn-sheet scene change
+and its landing curve to TypeScript, and the look (cream scissor edge, halftone print, newsprint strips) follows its written
+guide. The phone's safe area in `packages/shared/phone-view.ts` uses its measured numbers.
+
+The drawings, people, places, planner, guide and samples are our own; none of its pictures, sounds or films are included.
+Released under the MIT licence:
+
+```
+MIT License
+
+Copyright (c) 2026 reels-edit contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Fonts of this style in `public/fonts`: JetBrains Mono and Kaushan Script, SIL Open Font License 1.1 (`OFL-JetBrainsMono.txt`,
+`OFL-KaushanScript.txt`).
+
+Font of the spec ads in `public/fonts`: Inter Tight, SIL Open Font License 1.1 (`OFL-InterTight.txt`).
+
+## Lucide icons (ISC)
+
+The icons of the spec ad (`src/spec-ad/icons.ts`) are copied from **Lucide** (<https://lucide.dev>):
+
+```
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted,
+provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+```
+
+Some of them come from the **Feather** project, Copyright (c) 2013-present Cole Bemis, under the MIT License, whose text is
+the same as the one at the top of this file.

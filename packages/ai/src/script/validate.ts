@@ -19,7 +19,7 @@ const SIGN_OFF = [
   /\bsee you (next|in the)\b/i,
   /\buntil next time\b/i,
   /\bstay tuned\b/i,
-  /\bthe end\b/i,
+  /\bthe end\W*$/i,
 ];
 
 const NARRATES_PICTURE = [

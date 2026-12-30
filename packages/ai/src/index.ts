@@ -31,3 +31,11 @@ export * from "../revise";
 
 export * from "./brand-mode";
 export { sourcingFor, type Sourcing } from "./script/generate-script";
+
+export * from "../fact-check";
+
+export * from "./site-film";
+
+export * from "./site-tour";
+
+export * from "./spec-ad";

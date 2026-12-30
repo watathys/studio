@@ -73,6 +73,6 @@ describe("security basics", () => {
     const r = await db.query<{ tablename: string }>(
       `select tablename from pg_publication_tables where pubname = 'supabase_realtime'`,
     );
-    expect(r.rows.map((t) => t.tablename).sort()).toEqual(["brand_items", "brand_jobs", "jobs", "render_shots", "renders"]);
+    expect(r.rows.map((t) => t.tablename).sort()).toEqual(["brand_item_posts", "brand_items", "brand_jobs", "jobs", "render_shots", "renders"]);
   });
 });

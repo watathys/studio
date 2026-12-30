@@ -16,6 +16,7 @@ export async function renderStillFiles(
   targets: StillTarget[],
   dir: string,
   onProgress?: (percent: number) => void,
+  footageUrls: Record<string, string> = {},
 ): Promise<Map<string, string>> {
   const url = await getServeUrl();
   const browser = await openBrowser("chrome", browserOptions());
@@ -25,7 +26,7 @@ export async function renderStillFiles(
     const compositions = new Map<HookLetter, Awaited<ReturnType<typeof selectComposition>>>();
     for (const letter of HOOK_LETTERS) {
       if (!targets.some((t) => t.hook === letter)) continue;
-      compositions.set(letter, await selectComposition({ serveUrl: url, id: "StoryShort", inputProps: { shotList: list, hook: letter }, puppeteerInstance: browser }));
+      compositions.set(letter, await selectComposition({ serveUrl: url, id: "StoryShort", inputProps: { shotList: list, hook: letter, footageUrls }, puppeteerInstance: browser }));
     }
     for (const [i, t] of targets.entries()) {
       const output = path.join(dir, `${t.shotId}.jpg`);
@@ -37,7 +38,7 @@ export async function renderStillFiles(
         scale: STILL_SCALE,
         imageFormat: "jpeg",
         jpegQuality: STILL_JPEG_QUALITY,
-        inputProps: { shotList: list, hook: t.hook },
+        inputProps: { shotList: list, hook: t.hook, footageUrls },
         puppeteerInstance: browser,
         overwrite: true,
       });

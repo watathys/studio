@@ -6,7 +6,7 @@ import {
   type GeneratedScript,
 } from "@lore/shared";
 import { briefSourceUrls, normalizeSourceUrl, PLUGGED_KINDS, type ScriptLine } from "@lore/shared";
-import { avoidedWordProblems, briefBlock, kindRule, type BrandContext } from "../brand-mode/context";
+import { briefBlock, kindRule, type BrandContext } from "../brand-mode/context";
 import { cachedBlock, createAnthropicClient, type ModelClient } from "../clients/anthropic";
 import { generateJson, normalizeUrl } from "../generate-json";
 import { SCRIPT_RULES } from "../prompts/script-rules";
@@ -98,7 +98,6 @@ export async function generateScript(
       }),
       ...(brand
         ? [
-            ...avoidedWordProblems(script.lines.map((l, i) => ({ label: `Line ${i + 1}`, text: l.line })), brand.brief),
             ...(sourcing === "brief" ? foreignSourceProblems(script.lines, allowedBriefUrls) : []),
             ...(PLUGGED_KINDS.has(brand.kind) ? plugProblems(script.lines, brand.brief.name) : []),
           ]
@@ -109,8 +108,8 @@ export async function generateScript(
   return value;
 }
 
-/** How near the end a story or tips video must name the product. */
-const PLUG_WINDOW = 3;
+/** How near the end a story or tips video must name the product. The writers are asked for the last three lines; a joke or two after it is fine. */
+const PLUG_WINDOW = 5;
 
 /** A researched story may cite the brief's own links on the line that brings the product in. */
 function withBriefLinks(searched: ReadonlySet<string>, brand?: BrandContext): ReadonlySet<string> {

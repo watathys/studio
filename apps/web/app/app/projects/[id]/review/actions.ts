@@ -3,18 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { HitQuerySchema, IdSchema, NoteTextSchema, type ReviewNote } from "@lore/shared";
 import { authed, failResult as fail, projectOrThrow, UserError, type ActionResult } from "@/lib/action-helpers";
+import { assertNotBrandProject } from "@/lib/brands/guard";
 import { enqueueJob } from "@/lib/jobs";
 import { locateOnRender, shotStartOnRender } from "@/lib/review/locate";
 import { renderFinal } from "../render-actions";
 
 type Client = Awaited<ReturnType<typeof authed>>;
-const NOTE_COLUMNS = "id, render_id, frame, x, y, shot_id, object_id, note, kind, status, created_at";
+const NOTE_COLUMNS = "id, render_id, frame, x, y, w, h, shot_id, object_id, note, kind, status, created_at";
 
 const toNote = (row: {
-  id: string; render_id: string; frame: number; x: number; y: number; shot_id: string; object_id: string | null;
+  id: string; render_id: string; frame: number; x: number; y: number; w: number | null; h: number | null; shot_id: string; object_id: string | null;
   note: string; kind: "pin" | "shot"; status: "open" | "applied" | "dismissed"; created_at: string;
 }, hook: ReviewNote["hook"]): ReviewNote => ({
-  id: row.id, renderId: row.render_id, hook, frame: row.frame, x: row.x, y: row.y, shotId: row.shot_id,
+  id: row.id, renderId: row.render_id, hook, frame: row.frame, x: row.x, y: row.y, w: row.w, h: row.h, shotId: row.shot_id,
   objectId: row.object_id, note: row.note, kind: row.kind, status: row.status, createdAt: row.created_at,
 });
 
@@ -99,6 +100,7 @@ export async function applyNotes(projectIdRaw: string, version: number): Promise
   try {
     const supabase = await authed();
     const project = await projectOrThrow(supabase, projectIdRaw);
+    await assertNotBrandProject(project.id);
 
     const { data: renders } = await supabase.from("renders").select("id").eq("project_id", project.id).eq("shot_list_version", version);
     const { data: notes } = await supabase
@@ -125,6 +127,7 @@ export async function approveAndRender(projectIdRaw: string, version: number, re
   try {
     const supabase = await authed();
     const project = await projectOrThrow(supabase, projectIdRaw);
+    await assertNotBrandProject(project.id);
     const { data: newest } = await supabase.from("shot_lists").select("version").eq("project_id", project.id).order("version", { ascending: false }).limit(1).maybeSingle();
     if (newest && newest.version !== version) throw new UserError(`The final is made from the newest version (v${newest.version}). Open it to approve.`);
     return await renderFinal(project.id, resolution);

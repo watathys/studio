@@ -1,5 +1,6 @@
 // Style-short's vocabulary. Poses, faces, lights and camera moves keep the platform's shared ids (the planner already
 // knows them), mapped here onto what engine/cast.ts draws; props and crowds are this style's own. Pure data.
+import type { MadeObject } from "../made/stage";
 import type { Arms, Face, Prop } from "./engine/cast";
 
 /** The shared pose ids, as the arms cast.ts draws. */
@@ -20,6 +21,8 @@ export interface PropDef {
   id: string;
   description: string;
   kind: PropKind;
+  /** drawn for this video (made/stage.ts) */
+  made?: MadeObject;
   /** held props: what cast.ts draws in the hand */
   hand?: Prop;
   /** placed props: width, height, depth in metres (for the hit map) */

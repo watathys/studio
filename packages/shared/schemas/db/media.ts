@@ -60,6 +60,9 @@ export const RevisionNoteRowSchema = z.object({
   /** 0..1 inside the frame */
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
+  /** Size of the circle drawn around x, y, as parts of the frame. Null for a plain pin and a whole-shot note. */
+  w: z.number().gt(0).max(1).nullable(),
+  h: z.number().gt(0).max(1).nullable(),
   shot_id: z.string(),
   object_id: z.string().nullable(),
   note: z.string().min(1).max(2000),
@@ -71,6 +74,23 @@ export const RevisionNoteRowSchema = z.object({
 
 export type VoiceTakeRow = z.infer<typeof VoiceTakeRowSchema>;
 export type WordTiming = z.infer<typeof WordTimingSchema>;
+/** One drawing of the library. `drawing` is a Drawing: parse it with `DrawingSchema` when you read it. */
+export const DrawingRowSchema = z.object({
+  id: Id,
+  workspace_id: Id,
+  brand_id: Id.nullable(),
+  project_id: Id.nullable(),
+  kind: z.enum(["place", "object", "person"]),
+  slug: z.string(),
+  description: z.string(),
+  drawing: JsonValue,
+  /** a general drawing, which any company's video may use */
+  shared: z.boolean(),
+  uses: z.number().int().nonnegative(),
+  fingerprint: z.string(),
+  created_at: Timestamp,
+});
+
 export type ShotListRow = z.infer<typeof ShotListRowSchema>;
 export type RenderRow = z.infer<typeof RenderRowSchema>;
 export type RevisionNoteRow = z.infer<typeof RevisionNoteRowSchema>;

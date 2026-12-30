@@ -1,5 +1,6 @@
 // What a canvas style brings to the shared film (film.ts): its people, its paint, and its own moves. Everything else -
 // plates, layers, camera, acting, transitions, signs, marks - is the same for all of them.
+import type { WorldPerson } from "@lore/shared";
 import type { FlatCam } from "./camera";
 import type { FigureParts, FigureState } from "./figure";
 import type { Ctx } from "./ink";
@@ -26,6 +27,8 @@ export interface Look<S> {
   extras: readonly S[];
   /** a person as shapes */
   parts(spec: S, st: FigureState, light: Light): Groups;
+  /** the clothes a video asks for, for people who are not built from a FigureSpec */
+  dress?(spec: S, w: WorldPerson): S;
   color(s: Shape, kind: Kind, light: Light): string;
   shapes(ctx: Ctx, shapes: readonly Shape[], color: (s: Shape) => string, job: Job): void;
   /** the middle of the face above the feet and its radius, of 560, when not the shared figure's: marks fly round it */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOOK_LETTERS, hookPart, type HookLetter, type MusicTrack, type SfxAsset, type ShotList } from "@lore/shared";
+import { HOOK_LETTERS, hookPart, type HookLetter, type MusicTrack, type SfxAsset, type ShotList, type WhatChanged } from "@lore/shared";
 import { validShotList, withHookCount } from "@lore/shared/fixtures";
 import { decodeToMono48k, encodeWav16 } from "../../voice/audio/ffmpeg";
 import { runMix, runSoundJob } from "../run-sound";
@@ -104,6 +104,31 @@ describe("runMix", () => {
 });
 
 describe("runSoundJob", () => {
+  const changes: WhatChanged = { from_version: 1, summary: "Night.", items: [], skipped: [], render: { shots: 9, redrawn: 1, reused: 8, shot_ids: [] } };
+
+  it("keeps the sound the user already heard when only the pictures changed", async () => {
+    const { list, library, project, saved, uploaded } = fixture();
+    const result = await runSoundJob("proj", { library, project: { ...project, loadShotList: async () => ({ version: 4, list, changes }) }, plan: async () => expect.unreachable() });
+    expect(result).toMatchObject({ planned: null, shotListVersion: 4 });
+    expect(saved).toEqual([]);
+    expect(uploaded.size).toBe(HOOK_LETTERS.length);
+  });
+
+  it("chooses again when the user asked for other music, once", async () => {
+    const { list, library, project } = fixture();
+    const asked: (string | undefined)[] = [];
+    const kept: (WhatChanged | null)[] = [];
+    const store: SoundProjectStore = {
+      ...project,
+      loadShotList: async () => ({ version: 4, list, changes: { ...changes, sound_request: "Calmer music" } }),
+      saveShotList: async (_id, _l, _note, c) => (kept.push(c), 5),
+    };
+    const plan = async (l: ShotList, p: { request?: string }) => (asked.push(p.request), { list: l, generated: [], skipped: [], note: "Sound." });
+    await runSoundJob("proj", { library, project: store, plan });
+    expect(asked).toEqual(["Calmer music"]);
+    expect(kept).toEqual([changes]);
+  });
+
   it("plans the sound, saves it as the next shot list version, then mixes that version", async () => {
     const { library, project, saved, uploaded } = fixture();
     const result = await runSoundJob("proj", {

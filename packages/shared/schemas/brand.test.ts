@@ -6,7 +6,9 @@ import {
   CONTENT_KIND_LABELS,
   ContentKindSchema,
   FORMAT_OF_KIND,
+  BriefJobPayloadSchema,
   NewBrandSchema,
+  OwnWordsSchema,
   PostTimeSchema,
   ReportNarrativeSchema,
   TimeZoneSchema,
@@ -24,7 +26,6 @@ const brief = {
     { name: "Soda history", description: "Where fizzy drinks and syrups came from." },
   ],
   tone: "Playful and warm, like a friend at a soda bar.",
-  words_to_avoid: ["revolutionary"],
   claims_to_avoid: ["Healthier than other drinks"],
   facts: [{ fact: "Sold on Etsy and homesodabar.com", source: "https://homesodabar.com/" }],
 };
@@ -35,6 +36,18 @@ describe("BrandBriefSchema", () => {
     expect(parsed.jobs).toEqual([]);
     expect(parsed.audience_words).toEqual([]);
     expect(parsed.heard).toEqual([]);
+    expect(parsed.show_off).toEqual([]);
+    expect(parsed.pillars.map((p) => p.example)).toEqual(["", "", ""]);
+  });
+
+  it("asks the writer for an example of each theme and for what to show off", () => {
+    const written = BriefDraftSchema.safeParse(brief);
+    const missing = written.success ? [] : written.error.issues.map((i) => i.path.join("."));
+    expect(missing).toEqual(expect.arrayContaining(["pillars.0.example", "show_off"]));
+  });
+
+  it("drops the list of banned words that older briefs still carry", () => {
+    expect(BrandBriefSchema.parse({ ...brief, words_to_avoid: ["seamless"] })).not.toHaveProperty("words_to_avoid");
   });
 
   it("never asks the brief writer for the quotes: they come from the research", () => {
@@ -85,18 +98,27 @@ describe("forms", () => {
       NewBrandSchema.safeParse({ source_kind: "github", name: "x", github_installation_id: "11111111-1111-4111-8111-111111111111", github_repo: "../etc" }).success,
     ).toBe(false);
   });
-  it("coerces cadence from a form", () => {
-    const s = BrandSettingsSchema.parse({
-      name: "x", style_version_id: null, voice_id: null, posts_per_week: "3", post_time: "18:00",
-      timezone: "UTC", auto_post: false, post_trial: true, hold_flagged: true,
-    });
-    expect(s.posts_per_week).toBe(3);
-    expect(BrandSettingsSchema.safeParse({ ...s, posts_per_week: 9 }).success).toBe(false);
+  it("takes the settings form, and refuses a time that does not exist", () => {
+    const settings = { name: "x", voice_id: null, post_time: "18:00", timezone: "UTC", post_trial: true };
+    expect(BrandSettingsSchema.parse(settings)).toEqual(settings);
+    expect(BrandSettingsSchema.safeParse({ ...settings, post_time: "25:00" }).success).toBe(false);
   });
 });
 
 describe("ReportNarrativeSchema", () => {
   it("needs something that worked and something to make next", () => {
     expect(ReportNarrativeSchema.safeParse({ headline: "A calm first month", what_worked: [], what_didnt: [], hook_lessons: [], next: [] }).success).toBe(false);
+  });
+});
+
+describe("a founder's own words", () => {
+  it("is one short text, trimmed, and says in plain words when it is missing or too long", () => {
+    expect(OwnWordsSchema.parse("  Recipe cards for people who love soda. ")).toBe("Recipe cards for people who love soda.");
+    expect(OwnWordsSchema.safeParse("  ").error?.issues[0]?.message).toMatch(/sentence or two/);
+    expect(OwnWordsSchema.safeParse("x".repeat(1501)).error?.issues[0]?.message).toMatch(/1500/);
+  });
+
+  it("is missing from brief jobs queued before we asked", () => {
+    expect(BriefJobPayloadSchema.parse({})).toEqual({ own_words: null });
   });
 });

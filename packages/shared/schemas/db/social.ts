@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { Count, DateOnly, Id, Timestamp } from "./common";
 
-export const PlatformSchema = z.enum(["instagram"]);
+export const PlatformSchema = z.enum(["instagram", "tiktok", "youtube"]);
+export type Platform = z.infer<typeof PlatformSchema>;
+
+export const PLATFORM_LABELS: Record<Platform, string> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+};
 
 export const SocialAccountRowSchema = z.object({
   id: Id,

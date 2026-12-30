@@ -7,6 +7,7 @@ import { church, cottage, fencePanel, pane, watchtower } from "./buildings";
 import type { Weather } from "./card";
 import { Deer } from "./deer";
 import { Kit } from "./kit";
+import { madeRoom } from "./made";
 import { mapPiece } from "./map";
 import { trailOf, type Trail, reach } from "./meadow";
 import { grows, meshOf, stacks, waves, type Piece } from "./rise";
@@ -220,7 +221,8 @@ export function wilds(s: Shed, st: Station, side: -1 | 1): Piece[] {
 
 export function buildRoom(s: Shed, st: Station): Room {
   const trail = trailOf(st);
-  const made = (ROOMS[st.place.id] ?? ROOMS.park)(s, st, trail);
+  const own = st.place.made;
+  const made: ReturnType<Furnish> = own ? { look: "pinned", pieces: madeRoom(own, (fn, spot) => one(s, fn, spot), walls) } : (ROOMS[st.place.id] ?? ROOMS.park)(s, st, trail);
   const pieces = [...made.pieces, ...backdrop(s, st, trail)];
   let board: Room["board"] = null;
   if (st.place.board) {

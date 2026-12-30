@@ -1,5 +1,6 @@
-import type { HookLetter, Part, ShotList, StyleCatalog } from "@lore/shared";
+import type { HookLetter, Pace, Part, ShotList, StyleCatalog, World } from "@lore/shared";
 import type { ModelClient } from "../clients/anthropic";
+import type { DrawingLibrary } from "./cast-world";
 
 /** One spoken word, in seconds from the start of its part. These are the plain approved words. */
 export type TimedWord = { w: string; s: number; e: number };
@@ -22,6 +23,12 @@ export type PlanProject = {
   /** Seconds of body audio. The last body shot ends here. */
   bodySeconds: number;
   pack: { catalog: StyleCatalog; guideMd: string };
+  /** How fast this topic wants to be told; the casting step fills it in. Without it: the style's own pace. */
+  pace?: Pace;
+  /** How the camera behaves for this topic, one sentence; from the casting step too. */
+  camera?: string;
+  /** The places, objects and people drawn for this video alone; the design step fills it in. */
+  world?: World;
   /** The style's reference frames, loaded by the caller. 4-6 of them go to the self-review. */
   referenceImages?: ImageInput[];
 };
@@ -47,6 +54,8 @@ export type PlanOptions = {
    * that is not possible (no render worker). Without it there is no self-review.
    */
   renderStills?: (version: number, list: ShotList) => Promise<StillSheet[] | null>;
+  /** Drawings of earlier videos to use again. Without it everything is drawn new. */
+  library?: DrawingLibrary;
   /** Self-review rounds at most. Default 2. */
   maxRounds?: number;
 };

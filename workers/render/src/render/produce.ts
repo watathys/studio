@@ -5,6 +5,7 @@ import { renderClip } from "./clip";
 import type { ClipDriver } from "./driver";
 import { thumbOf, probeVideo } from "./media";
 import type { ClipLibrary } from "./library";
+import { footagePaths } from "./footage";
 import { clipJobFor, type Session, type Unit } from "./session";
 import type { RenderStore } from "./store";
 
@@ -29,14 +30,14 @@ export type ProduceResult = { rendered: number; cached: number };
 const MAX_ROUNDS = 2;
 
 /** Draws one clip, checks it has the right size and frame count, and caches it. Returns the number of tries used. */
-async function drawClip(session: Session, unit: Unit, deps: RenderDeps): Promise<number> {
+async function drawClip(session: Session, unit: Unit, deps: RenderDeps, footageUrls: Record<string, string>): Promise<number> {
   const tmp = path.join(deps.workDir, `${unit.key}.mp4`);
   const size = resolutionSize(session.resolution);
   let tries = 0;
   let lastError: unknown;
   for (let round = 1; round <= MAX_ROUNDS; round++) {
     try {
-      tries += await renderClip(deps.driver, clipJobFor(session, unit, tmp), {
+      tries += await renderClip(deps.driver, clipJobFor(session, unit, tmp, footageUrls), {
         signal: deps.ctx.signal,
         ...(deps.stallMs ? { stallMs: deps.stallMs } : {}),
         onAttempt: (attempt, error) => {
@@ -75,6 +76,7 @@ export async function produceClips(
   const result: ProduceResult = { rendered: 0, cached: 0 };
   const report = () => deps.ctx.progress({ label: opts.label(done, total), done, total } satisfies JobProgress);
   report();
+  const footageUrls = await deps.store.signFootage(footagePaths(session.list));
 
   for (const unit of units) {
     if (deps.ctx.signal.aborted) throw new Error("render canceled");
@@ -85,7 +87,7 @@ export async function produceClips(
     } else {
       await deps.store.updateShot(rowsOf(deps), unit.shotId, { status: "rendering", error: null });
       try {
-        const tries = await drawClip(session, unit, deps);
+        const tries = await drawClip(session, unit, deps, footageUrls);
         const info = await deps.library.lookup(unit.key);
         await deps.store.updateShot(rowsOf(deps), unit.shotId, { status: "done", thumb: info?.thumb ?? null, attempts: tries });
         result.rendered++;

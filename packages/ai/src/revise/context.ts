@@ -34,8 +34,11 @@ export function describeNote(list: ShotList, note: ReviseNote): string {
   const shot = shotOf(list, note.shotId);
   if (note.kind === "shot") return `- ${note.id}: whole shot ${note.shotId}: "${note.text}"`;
   const at = shot ? noteTime(list, note, shot) - shot.start : null;
-  const place = `pin at ${where(note.x, note.y)} of the frame${note.object ? `, on "${note.object}"` : ""}`;
-  return `- ${note.id}: shot ${note.shotId}${at === null ? "" : `, ${Math.max(0, at).toFixed(1)} s in`}, ${place}: "${note.text}"`;
+  const from = `- ${note.id}: shot ${note.shotId}${at === null ? "" : `, ${Math.max(0, at).toFixed(1)} s in`}`;
+  if (note.w === 1 && note.h === 1) return `${from}, no place in the picture marked, so it can be about the whole video: "${note.text}"`;
+  const circle = note.w && note.h ? `circled an area ${Math.round(note.w * 100)}% wide and ${Math.round(note.h * 100)}% high, centred at` : "pin at";
+  const place = `${circle} ${where(note.x, note.y)} of the frame${note.object ? `, on "${note.object}"` : ""}`;
+  return `${from}, ${place}: "${note.text}"`;
 }
 
 /** The shot list the models read: each shot with the words spoken while it is on screen. */

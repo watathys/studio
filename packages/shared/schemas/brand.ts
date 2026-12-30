@@ -1,26 +1,43 @@
 import { z } from "zod";
 import { HookLetterSchema, Id, JsonValue, Timestamp } from "./db/common";
 import { ProjectFormatSchema, ScriptBodySchema } from "./db/project";
+import { PlatformSchema } from "./db/social";
+import { PurposeSchema, type Purpose } from "./purpose";
 import { VoicePickSchema } from "./voice";
 
 // ---------------------------------------------------------------- constants --
 
-/** Longest calendar the planner makes, and the default. */
-export const CALENDAR_DAYS = 30;
-export const MAX_POSTS_PER_WEEK = 7;
+/** Ideas written each time the founder asks for more. */
+export const IDEAS_PER_BATCH = 4;
+/** Times a founder can send one video back with corrections. After the last one, only the final is left to make. */
+export const MAX_REVISION_ROUNDS = 2;
 /** A post that fails to publish is tried this many times (ten minutes apart) before it is marked failed. */
 export const MAX_PUBLISH_ATTEMPTS = 3;
 /** The sources the brief is written from: most characters sent to the model, in total. */
-export const MAX_SOURCE_CHARS = 60_000;
+export const MAX_SOURCE_CHARS = 80_000;
 
 // -------------------------------------------------------------- brand brief --
 
 const shortList = (max: number, item: z.ZodString) => z.array(item).max(max);
 
+const MAX_EXAMPLE_CHARS = 240;
+
+/** An angle we could try. Every video belongs to one of them. */
 export const BriefPillarSchema = z.object({
   name: z.string().trim().min(2).max(40),
   description: z.string().trim().min(10).max(300),
+  /** One possible video, so the founder can picture it. Older briefs have none. */
+  example: z.string().trim().max(MAX_EXAMPLE_CHARS).default(""),
 });
+
+/** Most reasons to use the product a brief lists. */
+export const MAX_SHOW_OFF = 4;
+/** What a founder may say is wrong with a brief. */
+export const MAX_CORRECTION_CHARS = 1500;
+export const BriefCorrectionSchema = z.string().trim().min(3, "Tell us what is wrong first.").max(MAX_CORRECTION_CHARS, `Keep it under ${MAX_CORRECTION_CHARS} characters.`);
+
+/** Corrections a brief remembers. The oldest fall away. */
+export const MAX_CORRECTIONS = 20;
 
 /** Something true about the product the scripts may say, and where it came from. */
 export const BriefFactSchema = z.object({
@@ -87,6 +104,8 @@ export const BrandBriefSchema = z.object({
   name: z.string().trim().min(1).max(80),
   what_it_is: z.string().trim().min(20).max(600),
   who_its_for: z.string().trim().min(10).max(400),
+  /** Why people use it, the strongest reason first. Small features are not reasons. Older briefs have none. */
+  show_off: shortList(MAX_SHOW_OFF, z.string().trim().min(3).max(120)).default([]),
   /** The moments people reach for it. Briefs written before these existed have none. */
   jobs: z.array(BriefJobSchema).max(MAX_BRIEF_JOBS).default([]),
   /** Words and phrases the audience itself uses about the problem ("cramming", "finals week"). */
@@ -97,11 +116,12 @@ export const BrandBriefSchema = z.object({
   surprising_angle: z.string().trim().min(10).max(400),
   pillars: z.array(BriefPillarSchema).length(3),
   tone: z.string().trim().min(10).max(400),
-  words_to_avoid: shortList(30, z.string().trim().min(1).max(40)),
   /** Claims the brand must never make (legal, medical, comparative, anything unproven). */
   claims_to_avoid: shortList(20, z.string().trim().min(5).max(200)),
   /** What the scripts may state as fact. Scripts about the product use these and nothing else. */
   facts: z.array(BriefFactSchema).max(15),
+  /** What the founder said is wrong or changed by hand. It beats whatever the sources say, also when they are read again. */
+  corrections: shortList(MAX_CORRECTIONS, z.string().trim().min(3).max(MAX_CORRECTION_CHARS)).default([]),
 });
 export type BrandBrief = z.infer<typeof BrandBriefSchema>;
 
@@ -109,29 +129,51 @@ export type BrandBrief = z.infer<typeof BrandBriefSchema>;
  * What the model must write: the brief with its moments and audience words filled in, never left empty. The quotes
  * come from the research step, not from the writer.
  */
-export const BriefDraftSchema = BrandBriefSchema.omit({ heard: true }).extend({
+export const BriefDraftSchema = BrandBriefSchema.omit({ heard: true, corrections: true }).extend({
   jobs: z.array(BriefJobSchema).min(3).max(MAX_BRIEF_JOBS),
   audience_words: shortList(20, z.string().trim().min(2).max(60)).min(3),
+  pillars: z.array(BriefPillarSchema.extend({ example: z.string().trim().min(10).max(MAX_EXAMPLE_CHARS) })).length(3),
+  show_off: shortList(MAX_SHOW_OFF, z.string().trim().min(3).max(120)).min(2),
 });
+
+/** The parts of a brief we can write again when the founder does not like them. Facts and quotes are not ours to vary. */
+export const BriefPartSchema = z.enum(["what_it_is", "who_its_for", "show_off", "pillars", "jobs", "audience_words", "surprising_angle", "tone"]);
+export type BriefPart = z.infer<typeof BriefPartSchema>;
+/** Earlier versions of one part, as text, so writing it again does not come up with them a second time. */
+export const MAX_SEEN_PARTS = 5;
+export const MAX_SEEN_CHARS = 4000;
+export const SeenPartsSchema = z.array(z.string().max(MAX_SEEN_CHARS)).max(MAX_SEEN_PARTS);
 
 export const BriefStatusSchema = z.enum(["draft", "approved"]);
 
 export const BriefSourceSchema = z.object({
-  kind: z.enum(["readme", "doc", "page", "pricing", "meta", "manifest"]),
+  /** `app`: a page behind the client's own sign-in, seen with their demo login. The public cannot open it. */
+  kind: z.enum(["readme", "doc", "page", "pricing", "meta", "manifest", "app"]),
   url: z.url(),
   title: z.string().max(200),
   chars: z.number().int().nonnegative(),
 });
 export type BriefSource = z.infer<typeof BriefSourceSchema>;
 
+/** How the walk through the client's live site went. */
+export const TourNoteSchema = z.object({
+  public_pages: z.number().int().nonnegative(),
+  signed_in_pages: z.number().int().nonnegative(),
+  /** What went wrong, in words for the founder. Null when nothing did. */
+  problem: z.string().max(300).nullable(),
+});
+export type TourNote = z.infer<typeof TourNoteSchema>;
+
 /** What reading the source kept out, shown to the founder next to the brief. Paths only, never contents. */
 export const ReadingNoteSchema = z.object({
   skipped_sensitive: z.array(z.string().max(300)).max(200).default([]),
   redactions: z.number().int().nonnegative().default(0),
   skipped_template_readme: z.boolean().default(false),
+  /** Null when no walk was made: briefs from before it existed, and sites we do not know the address of. */
+  tour: TourNoteSchema.nullable().default(null),
 });
 export type ReadingNote = z.infer<typeof ReadingNoteSchema>;
-export const EMPTY_READING_NOTE: ReadingNote = { skipped_sensitive: [], redactions: 0, skipped_template_readme: false };
+export const EMPTY_READING_NOTE: ReadingNote = { skipped_sensitive: [], redactions: 0, skipped_template_readme: false, tour: null };
 
 export const BrandBriefRowSchema = z.object({
   id: Id,
@@ -178,18 +220,16 @@ export const BrandSchema = z.object({
   github_installation_id: Id.nullable(),
   /** `owner/name`. */
   github_repo: z.string().max(200).nullable(),
+  /** The style of the last video they generated: the next one starts with it. Null before the first. */
   style_version_id: Id.nullable(),
   voice_id: z.string().nullable(),
-  posts_per_week: z.number().int().min(1).max(MAX_POSTS_PER_WEEK),
+  /** The time the calendar suggests. */
   post_time: PostTimeSchema,
   timezone: TimeZoneSchema,
-  /** Approved videos are posted on schedule. Off: they wait in `scheduled` until the founder turns it on. */
-  auto_post: z.boolean(),
   /** Post as Instagram trial reels (shown to non-followers first). */
   post_trial: z.boolean(),
-  /** A video the quality check flagged waits for a person instead of posting itself. */
-  hold_flagged: z.boolean(),
-  social_account_id: Id.nullable(),
+  /** The results file the founder gave (`VideoResults`), for the script team to learn from. */
+  past_results: JsonValue.nullable(),
   created_at: Timestamp,
   updated_at: Timestamp,
 });
@@ -215,14 +255,10 @@ export type NewBrand = z.infer<typeof NewBrandSchema>;
 /** What the settings form sends. */
 export const BrandSettingsSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  style_version_id: Id.nullable(),
   voice_id: z.string().max(80).nullable(),
-  posts_per_week: z.coerce.number().int().min(1).max(MAX_POSTS_PER_WEEK),
   post_time: PostTimeSchema,
   timezone: TimeZoneSchema,
-  auto_post: z.boolean(),
   post_trial: z.boolean(),
-  hold_flagged: z.boolean(),
 });
 export type BrandSettings = z.infer<typeof BrandSettingsSchema>;
 
@@ -237,10 +273,10 @@ export const GithubInstallationSchema = z.object({
 });
 export type GithubInstallation = z.infer<typeof GithubInstallationSchema>;
 
-// ----------------------------------------------------------------- calendar --
+// ------------------------------------------------------------------- videos --
 
 /**
- * The four kinds of video the calendar mixes. Two are for strangers who do not know the product yet: a story and a
+ * The four kinds of video the ideas mix. Two are for strangers who do not know the product yet: a story and a
  * set of tips about a moment in their life, each ending on the product. One shows how to use it, and one is the
  * founder's own week. (The stored names are older than these meanings: `howto` is the tips video.)
  */
@@ -265,30 +301,18 @@ export const FORMAT_OF_KIND: Record<ContentKind, z.infer<typeof ProjectFormatSch
   build_in_public: "brand",
 };
 
-/** The kinds of opening a calendar mixes, so a month of hooks does not all sound alike. */
-export const HookStyleSchema = z.enum(["scene", "pov", "contrast", "story", "curiosity", "how_to", "hot_take"]);
-export type HookStyle = z.infer<typeof HookStyleSchema>;
-
-/** The first words of a video, drafted with its idea. The real five hooks are written with the script. */
-export const HookDraftSchema = z.object({
-  spoken: z.string().trim().min(1).max(120),
-  on_screen: z.string().trim().max(60),
-  /** What the viewer sees in the first two seconds, before a word lands. Older drafts have none. */
-  opening: z.string().trim().max(240).optional(),
-  style: HookStyleSchema.optional(),
-});
-
 export const ItemStatusSchema = z.enum([
-  "idea", // on the calendar, nothing made
-  "skipped",
-  "in_review", // script and hooks written, waiting in the approval queue
-  "approved", // script approved: voice, plan, sound and the draft render are running
-  "rendering", // the final is rendering
-  "needs_attention", // a person has to look (flagged by the quality check, or stuck)
-  "scheduled", // final ready, waiting for its time
-  "posting",
+  "idea", // Video ideas: waiting for a yes or a no
+  "skipped", // the founder said no
+  "scripting", // Video generation: the script is being written. With a `note`, writing it went wrong
+  "in_review", // Video generation: the script is ready to read and edit
+  "approved", // Review > Generating: the video is being made, the first time or with corrections
+  "draft_ready", // Review: ready to watch, correct or finish
+  "rendering", // Review > Generating: the final is being made
+  "finished", // Calendar: finished, no day picked
+  "scheduled", // Calendar: has a day, and maybe platforms to post to (`brand_item_posts`)
   "posted",
-  "failed",
+  "failed", // Review > Generating: the video could not be made
 ]);
 export type ItemStatus = z.infer<typeof ItemStatusSchema>;
 
@@ -296,10 +320,13 @@ export const BrandItemSchema = z.object({
   id: Id,
   brand_id: Id,
   brief_id: Id,
-  /** Position in the calendar, from 0. */
+  /** Order the ideas were written in, from 0. */
   slot: z.number().int().min(0),
-  scheduled_for: Timestamp,
+  /** The day and time the founder picked. Null until the video is finished and they have. */
+  scheduled_for: Timestamp.nullable(),
   kind: ContentKindSchema,
+  /** What the founder said it is for. Null for ideas from before that was asked. */
+  purpose: PurposeSchema.nullable(),
   /** 0..2: which of the brief's three pillars. */
   pillar: z.number().int().min(0).max(2),
   title: z.string().min(1).max(200),
@@ -309,18 +336,19 @@ export const BrandItemSchema = z.object({
   /** Build-in-public: what really happened this week, in the founder's words. Scripts use this and nothing invented. */
   founder_note: z.string().max(2000),
   status: ItemStatusSchema,
+  /** How many times the founder has sent the video back with corrections. */
+  revision_rounds: z.number().int().min(0).max(MAX_REVISION_ROUNDS),
   project_id: Id.nullable(),
   chosen_hook: HookLetterSchema.nullable(),
   /** The hook as posted, kept here so the report can rank hooks even if the project is deleted. */
   hook_spoken: z.string().nullable(),
   hook_formula: z.string().nullable(),
+  /** No longer written. Videos from before that still have theirs. */
   caption: z.string().max(2200),
   final_render_id: Id.nullable(),
   final_started_at: Timestamp.nullable(),
+  /** The first post made of it. */
   post_id: Id.nullable(),
-  /** Where a half-finished publish can pick up again. */
-  publish_token: z.string().nullable(),
-  attempts: z.number().int().nonnegative(),
   note: z.string().max(1000).nullable(),
   posted_at: Timestamp.nullable(),
   created_at: Timestamp,
@@ -328,43 +356,119 @@ export const BrandItemSchema = z.object({
 });
 export type BrandItem = z.infer<typeof BrandItemSchema>;
 
-/** What the model writes for one slot of the calendar. */
-export const CalendarIdeaSchema = z.object({
-  slot: z.number().int().min(0),
-  /** Which of the brief's moments the video is built on, numbered from 1 as the brief lists them. Null only when the brief has none, or for a build-in-public clip. */
-  job: z.number().int().min(1).max(MAX_BRIEF_JOBS).nullable(),
-  title: z.string().trim().min(3).max(120),
-  idea: z.string().trim().min(20).max(800),
-  hook: HookDraftSchema.extend({
-    opening: z.string().trim().min(10).max(240),
-    style: HookStyleSchema,
-  }),
+/** Where one post of a finished video is. */
+export const ItemPostStatusSchema = z.enum(["scheduled", "posting", "posted", "needs_attention", "failed"]);
+export type ItemPostStatus = z.infer<typeof ItemPostStatusSchema>;
+
+/** Who can see a TikTok post, as TikTok names it. */
+export const TiktokPrivacySchema = z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]);
+export type TiktokPrivacy = z.infer<typeof TiktokPrivacySchema>;
+
+/** What a person decides for one post. TikTok requires these to be asked every time, with nothing picked for them. */
+export const PostOptionsSchema = z.object({
+  privacy: TiktokPrivacySchema.optional(),
+  allow_comments: z.boolean().optional(),
+  allow_duet: z.boolean().optional(),
+  allow_stitch: z.boolean().optional(),
+  /** The video promotes the poster's own business. */
+  own_brand: z.boolean().optional(),
+  /** The video is a paid partnership with another brand. */
+  paid_partnership: z.boolean().optional(),
 });
-export type CalendarIdea = z.infer<typeof CalendarIdeaSchema>;
+export type PostOptions = z.infer<typeof PostOptionsSchema>;
+
+/** One platform one video goes to. */
+export const ItemPostSchema = z.object({
+  id: Id,
+  item_id: Id,
+  brand_id: Id,
+  platform: PlatformSchema,
+  social_account_id: Id.nullable(),
+  status: ItemPostStatusSchema,
+  options: JsonValue,
+  /** Where a half-finished publish can pick up again. Browsers cannot read it. */
+  publish_token: z.string().nullable(),
+  attempts: z.number().int().nonnegative(),
+  note: z.string().max(1000).nullable(),
+  post_id: Id.nullable(),
+  posted_at: Timestamp.nullable(),
+  created_at: Timestamp,
+  updated_at: Timestamp,
+});
+export type ItemPost = z.infer<typeof ItemPostSchema>;
+
+/** The account a brand posts to on one platform. */
+export const BrandAccountSchema = z.object({
+  brand_id: Id,
+  platform: PlatformSchema,
+  social_account_id: Id,
+  created_at: Timestamp,
+});
+export type BrandAccount = z.infer<typeof BrandAccountSchema>;
+
+/** What the calendar sends when the founder picks a day. */
+export const ScheduleSchema = z.object({
+  /** The day in the brand's time zone. */
+  date: z.iso.date(),
+  time: PostTimeSchema,
+  posts: z.array(z.object({ platform: PlatformSchema, options: PostOptionsSchema.default({}) })).max(PlatformSchema.options.length),
+});
+export type Schedule = z.infer<typeof ScheduleSchema>;
+
+/** What is kept with an idea for whoever writes its script. In `brand_items.hook_draft`, together with the draft hook older ideas had. */
+export const IdeaNotesSchema = z.object({
+  /** What the script has to get across. The founder never sees it. */
+  plan: z.string().default(""),
+  /** The real thing to look up before writing. Null when there is nothing to look up. Missing in ideas from before 2026-12-28. */
+  look_up: z.string().nullable().optional(),
+  /** Pages that back a true story, checked before the founder saw the idea. */
+  sources: z.array(z.object({ title: z.string(), url: z.string() })).default([]),
+  /** A first hook and scene. Only in ideas from before 2026-12-28. */
+  spoken: z.string().optional(),
+  opening: z.string().optional(),
+});
+export type IdeaNotes = z.infer<typeof IdeaNotesSchema>;
+
+/** The notes that came with an idea, whenever it was made. */
+export const notesOf = (item: Pick<BrandItem, "hook_draft">): IdeaNotes => IdeaNotesSchema.safeParse(item.hook_draft).data ?? IdeaNotesSchema.parse({});
+
+/** One new video idea, ready for the founder to say yes or no to. */
+export type VideoIdea = { kind: ContentKind; /** 0..2 */ pillar: number; title: string; idea: string; notes: IdeaNotes };
 
 // --------------------------------------------------------------------- jobs --
 
-export const BrandJobKindSchema = z.enum(["brief", "calendar", "week", "report"]);
+/**
+ * The stored names are older than the screens: `calendar` writes more ideas, `week` writes the scripts of every
+ * approved idea that is waiting for one.
+ */
+export const BrandJobKindSchema = z.enum(["brief", "calendar", "week", "report", "script"]);
 export type BrandJobKind = z.infer<typeof BrandJobKindSchema>;
 
-/** What the founder changed in the approval queue before approving. */
-export const QueueEditsSchema = z.object({
+export const MAX_OWN_WORDS_CHARS = 1500;
+/** What the founder says about their company, in their words: what it is, who it is for and what it sells. The brief starts from it. */
+export const OwnWordsSchema = z
+  .string()
+  .trim()
+  .min(10, "Tell us a little about your company. A sentence or two is enough.")
+  .max(MAX_OWN_WORDS_CHARS, `Keep what you tell us under ${MAX_OWN_WORDS_CHARS} characters.`);
+
+/** The payload of a `brief` job. Jobs from before we asked have no words. */
+export const BriefJobPayloadSchema = z.object({ own_words: OwnWordsSchema.nullable().default(null) });
+
+/** What the founder changed in a script before generating its video. */
+export const ScriptEditsSchema = z.object({
   lines: ScriptBodySchema.min(1).max(80).optional(),
   hook: z.object({ letter: HookLetterSchema, spoken: z.string().max(400), on_screen: z.string().max(200) }).optional(),
-  caption: z.string().max(2200).optional(),
+  /** All hooks of the version they picked, when that is not the one that was saved. */
+  hooks: z.array(z.object({ letter: HookLetterSchema, formula: z.string().max(200), spoken: z.string().trim().min(1).max(400), on_screen: z.string().max(200), score: z.number().int().min(1).max(5) })).min(1).max(5).optional(),
   /** A style from the gallery for this one video, instead of the brand's. */
   style_id: Id.optional(),
   /** A voice from the library for this one video, instead of the recommended one. */
   voice: VoicePickSchema.optional(),
+  /** Every text they have already looked at after a fact check, so it is not checked or changed again. */
+  seen: z.array(z.string().max(2200)).max(300).optional(),
 });
-export type QueueEdits = z.infer<typeof QueueEditsSchema>;
-
-/** What "Make this week" asks for: named items, or everything due in the next `days` days (default 7). */
-export const WeekJobPayloadSchema = z.object({
-  itemIds: z.array(Id).max(60).optional(),
-  days: z.number().int().min(1).max(30).optional(),
-});
-export type WeekJobPayload = z.infer<typeof WeekJobPayloadSchema>;
+export type ScriptEdits = z.infer<typeof ScriptEditsSchema>;
 
 /** The month a report covers: its first day. */
 export const ReportJobPayloadSchema = z.object({ month: z.string().regex(/^\d{4}-\d{2}-01$/) });
@@ -443,7 +547,7 @@ export const ReportNarrativeSchema = z.object({
   what_didnt: z.array(z.string().trim().min(10).max(300)).max(5),
   /** Why the best hooks worked, in one or two sentences each. */
   hook_lessons: z.array(z.string().trim().min(10).max(300)).max(4),
-  /** What to make next month. These seed the next calendar. */
+  /** What to make next month. These seed the next ideas. */
   next: z
     .array(
       z.object({
@@ -476,3 +580,19 @@ export const SocialAccountDailySchema = z.object({
 
 /** A page or file read from the brand's repo or website, with its text. The model writes the brief from these. */
 export type SourceDoc = BriefSource & { text: string };
+
+/** Something the research team found that a video idea may grow out of. Only our own jobs see these. */
+export const BrandFindSchema = z.object({
+  id: Id,
+  brand_id: Id,
+  about: z.string().min(1).max(500),
+  quote: z.string().min(1).max(1000),
+  url: z.url().max(2000),
+  keep_until: Timestamp,
+  used_at: Timestamp.nullable(),
+  created_at: Timestamp,
+});
+export type BrandFind = z.infer<typeof BrandFindSchema>;
+
+/** What a video is, in a word or two for a list. */
+export const videoLabel = (item: { kind: ContentKind; purpose: Purpose | null }): string => (item.purpose === "spec_ad" ? "Spec ad" : CONTENT_KIND_LABELS[item.kind]);

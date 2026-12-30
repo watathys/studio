@@ -43,7 +43,8 @@ export async function notifyDraftReady(projectId: string, opts: { flagged: numbe
     result.notes.push("the project has no owner to tell");
     return result;
   }
-  const url = `${(deps.appUrl ?? "").replace(/\/$/, "")}/app/projects/${projectId}`;
+  const path = project.brandItem ? `/app/brands/${project.brandItem.brandId}/review?video=${project.brandItem.itemId}` : `/app/projects/${projectId}`;
+  const url = `${(deps.appUrl ?? "").replace(/\/$/, "")}${path}`;
   if (!deps.appUrl) result.notes.push("APP_URL is not set, so the link is relative");
 
   if (!deps.mailer) result.notes.push("email skipped: RESEND_API_KEY / RESEND_FROM not set");

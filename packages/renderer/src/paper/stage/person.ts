@@ -6,6 +6,10 @@ import { mix } from "../../flat/color";
 import type { FigureSpec } from "../../flat/figure";
 import type { ArmPose } from "../../flat/rig";
 import { TAU, type Pt } from "../../flat/geom";
+import { paint } from "../../flat/color";
+import type { Shape } from "../../flat/shapes";
+import { wearAt, type WearAt } from "../../flat/wear";
+import { PAPERS } from "../world";
 import { printedMaterial, type Weather } from "./card";
 import { Face } from "./face";
 import { heldKit } from "./things";
@@ -89,6 +93,16 @@ const headGeometry = (): THREE.BufferGeometry => {
   return g.scale(R, R * 1.04, R * 0.97);
 };
 
+/** Hair, furs or armour drawn for one video, cut from card `from` to `to` deep: every next piece a little prouder. */
+function worn(shapes: readonly Shape[] | undefined, at: WearAt, from: number, to: number): Kit {
+  const k = new Kit();
+  wearAt(shapes, at).forEach((s, i) => {
+    const front = to + i * 0.006;
+    k.at([0, 0, (from + front) / 2], () => k.card(s.p, Math.max(0.01, front - from), { c: paint(PAPERS, s.c), print: "hatch" }, { line: 0.008, edge: mix(paint(PAPERS, s.c), "#efe2c4", 0.3) }));
+  });
+  return k;
+}
+
 interface Limb { up: THREE.Mesh; low: THREE.Mesh; hand: THREE.Object3D }
 
 export class Person {
@@ -100,7 +114,7 @@ export class Person {
   private face: Face;
   private mats: THREE.Material[] = [];
 
-  constructor(private spec: FigureSpec, card: THREE.Material, weather: Weather, holds: string | undefined, seed: number) {
+  constructor(private spec: FigureSpec, card: THREE.Material, weather: Weather, holds: string | Kit | undefined, seed: number) {
     const mesh = (k: Kit): THREE.Mesh => { const m = new THREE.Mesh(k.geometry(), card); m.castShadow = m.receiveShadow = true; return m; };
     this.face = new Face(spec, seed);
     const skinMat = printedMaterial(weather, this.face.texture);
@@ -110,6 +124,13 @@ export class Person {
     this.head.add(skull, mesh(hair(spec)));
     this.head.scale.set(spec.headW ?? 1, spec.headH ?? 1, 1);
     this.upper.add(mesh(body(spec)), this.head);
+    if (spec.worn) {
+      const w = spec.width ?? 1;
+      const chest: WearAt = { x: 0, y: 1.06, kx: (0.25 * w) / 100, ky: -0.00395 };
+      // the face is a ball: a piece that stops short of its front leaves the eyes and the mouth free
+      this.head.add(mesh(worn(spec.worn.head, { x: 0, y: 0, kx: (R * 1.04) / 100, ky: (-R * 1.04) / 115 }, -R * 0.7, R * 0.7)));
+      this.upper.add(mesh(worn(spec.worn.body, chest, -0.15 * w, 0.17 * w)), mesh(worn(spec.worn.back, chest, -0.26, -0.2)));
+    }
     const bare = spec.outfit === "tee" || spec.outfit === "dress";
     const sleeve: Ink = { c: spec.outfit === "vest" ? hexOf(spec.under, "#efe4cc") : mix(hexOf(spec.top, "#888888"), "#000000", 0.06), print: "hatch" };
     const skin: Ink = { c: spec.skin, print: "hatch" };
@@ -120,7 +141,7 @@ export class Person {
       this.upper.add(limb.up, limb.low, limb.hand);
       return limb;
     });
-    if (holds) this.arms[0].hand.add(mesh(heldKit(holds)));
+    if (holds) this.arms[0].hand.add(mesh(typeof holds === "string" ? heldKit(holds) : holds));
     const bareLegs = spec.outfit === "dress";
     this.legs = [1, -1].map((s) => {
       const k = new Kit();
@@ -133,6 +154,9 @@ export class Person {
     });
     this.group.add(this.upper);
   }
+
+  /** Only the head shows: the rest is under the covers. */
+  tuck(): void { for (const x of [...this.group.children, ...this.upper.children]) if (x !== this.upper && x !== this.head) x.visible = false; }
 
   /** `walk`: 0..1, with a stride clock of its own. */
   pose(a: Actor, o: { h: number; walk: number; t: number }): void {

@@ -1,5 +1,6 @@
+import { PostOptionsSchema } from "@lore/shared";
 import { describe, expect, it } from "vitest";
-import { createPublishAdapter, DryRunAdapter, InstagramGraphAdapter, isDryRunId, PublishError, type PublishRequest } from "../publish";
+import { publishAdapters, DryRunAdapter, InstagramGraphAdapter, isDryRunId, PublishError, type PublishRequest } from "../publish";
 
 type Call = { method: string; path: string; query: Record<string, string>; form: Record<string, string>; auth: string | null };
 
@@ -23,12 +24,14 @@ function fakeInstagram(routes: (c: Call, n: number) => { status?: number; body?:
   return { f, calls };
 }
 
-const account = { id: "acc", externalId: "1789", handle: "kazzi", accessToken: "IGAA_tok" };
+const account = { id: "acc", platform: "instagram" as const, externalId: "1789", handle: "kazzi", accessToken: "IGAA_tok" };
 const req = (over: Partial<PublishRequest> = {}): PublishRequest => ({
   account,
   videoUrl: "https://files.example/final.mp4?sig=1",
+  title: "Which syrup first?",
   caption: "Which syrup first? #dirtysoda",
   trial: true,
+  options: PostOptionsSchema.parse({}),
   idempotencyKey: "item-1",
   ...over,
 });
@@ -82,10 +85,10 @@ describe("InstagramGraphAdapter.publish", () => {
     expect(calls.some((c) => c.path === "1789/media")).toBe(false);
   });
 
-  it("starts again when the container has expired", async () => {
+  it.each(["EXPIRED", "ERROR"])("starts again when the container is %s", async (status_code) => {
     let created = 0;
     const { f } = fakeInstagram((c) => {
-      if (c.path === "OLD") return { body: { status_code: "EXPIRED" } };
+      if (c.path === "OLD") return { body: { status_code } };
       if (c.path === "1789/media") return { body: { id: `NEW${++created}` } };
       if (c.path === "NEW1") return { body: { status_code: "FINISHED" } };
       if (c.path === "1789/media_publish") return { body: { id: "M1" } };
@@ -104,6 +107,20 @@ describe("InstagramGraphAdapter.publish", () => {
     });
     const out = await adapter(f, { now: () => new Date("2026-12-07T18:05:00Z") }).publish(req({ resumeToken: "C1" }));
     expect(out).toEqual({ externalId: "M1", permalink: "https://instagram.com/reel/abc" });
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it.each([
+    ["finds a post without a caption when only one can be it", 1, "M1"],
+    ["asks for a person when two posts without a caption could be it", 2, null],
+  ])("%s", async (_what, count, found) => {
+    const timestamp = new Date("2026-12-07T18:00:30Z").toISOString();
+    const { f, calls } = fakeInstagram((c) =>
+      c.path === "C1" ? { body: { status_code: "PUBLISHED" } } : { body: { data: [{ id: "OTHER", caption: "x", timestamp }, ...Array.from({ length: count }, (_, i) => ({ id: `M${i + 1}`, timestamp }))] } },
+    );
+    const posted = adapter(f, { now: () => new Date("2026-12-07T18:05:00Z") }).publish(req({ caption: "", resumeToken: "C1" }));
+    if (found) expect((await posted).externalId).toBe(found);
+    else await expect(posted).rejects.toThrow(/Check the account/);
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
@@ -193,8 +210,8 @@ describe("dry run and selection", () => {
     expect(isDryRunId("17900000000")).toBe(false);
   });
 
-  it("is the dry run unless Instagram is asked for by name", () => {
-    expect(createPublishAdapter({ PUBLISH_ADAPTER: "dry-run", INSTAGRAM_API_VERSION: "v26.0" }).name).toBe("dry-run");
-    expect(createPublishAdapter({ PUBLISH_ADAPTER: "instagram", INSTAGRAM_API_VERSION: "v26.0" }).name).toBe("instagram");
+  it("is the dry run unless posting for real is asked for by name", () => {
+    for (const p of ["instagram", "tiktok", "youtube"] as const) expect(publishAdapters({ PUBLISH_ADAPTER: "dry-run", INSTAGRAM_API_VERSION: "v26.0" })(p).name).toBe("dry-run");
+    for (const p of ["instagram", "tiktok", "youtube"] as const) expect(publishAdapters({ PUBLISH_ADAPTER: "live", INSTAGRAM_API_VERSION: "v26.0" })(p).name).toBe(p);
   });
 });

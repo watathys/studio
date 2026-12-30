@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { signFootage } from "./footage";
 import {
   RENDER_BUCKET,
   RenderShotRowSchema,
@@ -22,6 +23,8 @@ export type RenderPatch = Partial<{ status: "queued" | "running" | "succeeded" |
 /** Everything the draft, final, shot and QA jobs read and write. Tests use a fake. */
 export interface RenderStore {
   loadShotList(projectId: string, version: number): Promise<ShotList>;
+  /** An address to read each clip of a website from, for the time a render takes. */
+  signFootage(paths: string[]): Promise<Record<string, string>>;
 
   getClip(key: string): Promise<ShotClipRow | null>;
   saveClip(row: Pick<ShotClipRow, "key" | "path" | "frames" | "thumb" | "bytes">): Promise<void>;
@@ -48,6 +51,8 @@ export function supabaseRenderStore(db: SupabaseClient<Database>): RenderStore {
       if (!data) throw new Error(`shot list v${version} of project ${projectId} not found`);
       return ShotListSchema.parse(data.json);
     },
+
+    signFootage: (paths) => signFootage(db, paths),
 
     async getClip(key) {
       const { data, error } = await db.from("shot_clips").select("*").eq("key", key).maybeSingle();

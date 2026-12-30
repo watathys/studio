@@ -5,12 +5,14 @@ import { tasks } from "@trigger.dev/sdk";
 import { ResolutionSchema, HOOK_LETTERS } from "@lore/shared";
 import { getTriggerEnv } from "@lore/shared/env";
 import { authed, failResult as fail, projectOrThrow, UserError, type ActionResult } from "@/lib/action-helpers";
+import { assertNotBrandProject } from "@/lib/brands/guard";
 
 /** Runs the pipeline again from the sound step (the plan is kept). For a failed render, or a new mix. */
 export async function rerunPipeline(projectIdRaw: string): Promise<ActionResult> {
   try {
     const supabase = await authed();
     const project = await projectOrThrow(supabase, projectIdRaw);
+    await assertNotBrandProject(project.id);
     getTriggerEnv();
     await tasks.trigger("pipeline", { projectId: project.id });
     revalidatePath(`/app/projects/${project.id}`);
@@ -25,6 +27,7 @@ export async function renderFinal(projectIdRaw: string, resolutionRaw: string, h
   try {
     const supabase = await authed();
     const project = await projectOrThrow(supabase, projectIdRaw);
+    await assertNotBrandProject(project.id);
     const resolution = ResolutionSchema.parse(resolutionRaw);
     if (resolution === "540x960") throw new UserError("A final is 1080 x 1920 or larger.");
     if (resolution === "1440x2560") {

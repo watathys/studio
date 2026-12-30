@@ -4,6 +4,9 @@ import { StylePackDataSchema, type StylePackData } from "@lore/shared";
 import { CATALOG as LANTERN_PRO_CATALOG } from "./lantern-pro/catalog";
 import { GUIDE_MD as LANTERN_PRO_GUIDE } from "./lantern-pro/guide";
 import { CATALOG as EXISTENTIAL_CATALOG, GUIDE_MD as EXISTENTIAL_GUIDE } from "./existential/style";
+import { CATALOG as PAPER_CUTOUT_CATALOG, GUIDE_MD as PAPER_CUTOUT_GUIDE } from "./cutout/style";
+import { CATALOG as FOLK_ART_CATALOG, GUIDE_MD as FOLK_ART_GUIDE } from "./folk-art/style";
+import { CATALOG as LIGHT_PAINTING_CATALOG, GUIDE_MD as LIGHT_PAINTING_GUIDE } from "./light-painting/style";
 import { CATALOG as IMPASTO_CATALOG, GUIDE_MD as IMPASTO_GUIDE } from "./impasto/style";
 import { CATALOG as MID_CENTURY_CATALOG, GUIDE_MD as MID_CENTURY_GUIDE } from "./midcentury/style";
 import { CATALOG as RETRO_ANIME_CATALOG, GUIDE_MD as RETRO_ANIME_GUIDE } from "./anime/style";
@@ -29,6 +32,9 @@ export const FIRST_PARTY_STYLE_DATA: readonly FirstPartyStyle[] = [
   { name: "Retro anime", ...StylePackDataSchema.parse({ slug: "retro-anime", kind: "2d", catalog: RETRO_ANIME_CATALOG, guideMd: RETRO_ANIME_GUIDE, referenceFrames: [] }) },
   { name: "Watercolor", ...StylePackDataSchema.parse({ slug: "watercolor", kind: "2d", catalog: WATERCOLOR_CATALOG, guideMd: WATERCOLOR_GUIDE, referenceFrames: [] }) },
   { name: "Japanese woodblock", ...StylePackDataSchema.parse({ slug: "woodblock", kind: "2d", catalog: WOODBLOCK_CATALOG, guideMd: WOODBLOCK_GUIDE, referenceFrames: [] }) },
+  { name: "Folk art", ...StylePackDataSchema.parse({ slug: "folk-art", kind: "2d", catalog: FOLK_ART_CATALOG, guideMd: FOLK_ART_GUIDE, referenceFrames: [] }) },
+  { name: "Light painting", ...StylePackDataSchema.parse({ slug: "light-painting", kind: "2d", catalog: LIGHT_PAINTING_CATALOG, guideMd: LIGHT_PAINTING_GUIDE, referenceFrames: [] }) },
+  { name: "Paper cutout", ...StylePackDataSchema.parse({ slug: "paper-cutout", kind: "2d", catalog: PAPER_CUTOUT_CATALOG, guideMd: PAPER_CUTOUT_GUIDE, referenceFrames: [] }) },
   { name: "Lantern Pro", ...StylePackDataSchema.parse({ slug: "lantern-pro", kind: "3d", catalog: LANTERN_PRO_CATALOG, guideMd: LANTERN_PRO_GUIDE, referenceFrames: [] }) },
 ];
 

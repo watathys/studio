@@ -35,6 +35,8 @@ export const WhatChangedSchema = z.object({
   summary: z.string().min(1).max(400),
   items: z.array(ChangeItemSchema),
   skipped: z.array(SkippedNoteSchema),
+  /** What the music and effects should be instead. The sound step chooses them again when this is set. */
+  sound_request: z.string().min(1).max(300).optional(),
   render: z.object({
     /** Different shots in the five hooks and the body. */
     shots: z.number().int().nonnegative(),

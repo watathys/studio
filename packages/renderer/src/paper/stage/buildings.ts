@@ -28,10 +28,10 @@ function roof(k: Kit, w: number, d: number, y: number, rise: number, over: numbe
   k.at([0, y + rise + t * 0.6, 0], () => k.box(x * 2, 0.05, 0.1, { ...ink, print: "hatch" }));
 }
 /** A window with a cross, a sill and shutters, on a wall that looks along +z. */
-function pane(k: Kit, x: number, y: number, z: number, w: number, h: number, shutters?: string): void {
+function pane(k: Kit, x: number, y: number, z: number, w: number, h: number, shutters?: string, glass: Ink = GLASS): void {
   k.at([x, y, z], () => {
     k.box(w + 0.07, h + 0.07, 0.03, CREAM);
-    k.at([0, 0.035, 0.018], () => k.box(w, h, 0.012, GLASS));
+    k.at([0, 0.035, 0.018], () => k.box(w, h, 0.012, glass));
     k.at([0, 0.035, 0.03], () => { k.box(0.025, h, 0.01, CREAM); k.at([0, h * 0.5, 0], () => k.box(w, 0.025, 0.01, CREAM)); });
     k.at([0, -0.02, 0.03], () => k.box(w + 0.13, 0.035, 0.07, CREAM));
     if (shutters) for (const s of [-1, 1]) k.at([s * (w / 2 + 0.11), 0, 0.02], () => k.box(0.14, h + 0.06, 0.025, { c: shutters, print: "wood" }), [0, s * -0.3, 0]);

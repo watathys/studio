@@ -1,11 +1,13 @@
 import {
-  fillCalendar,
-  generateHooks,
-  generateScript,
+  checkVersion,
+  proveStories,
   researchAudience,
+  reviseBrief,
+  rewritePart,
+  suggestIdeas,
   writeBrief,
-  writeCaption,
   writeReportNarrative,
+  writeVersions,
   type ModelClient,
 } from "@lore/ai";
 
@@ -17,12 +19,12 @@ export function brandAi(client?: ModelClient) {
   return {
     research: (input: Parameters<typeof researchAudience>[0]) => researchAudience(input, { client }),
     brief: (input: Parameters<typeof writeBrief>[0]) => writeBrief(input, { client }),
-    calendar: (input: Parameters<typeof fillCalendar>[0]) => fillCalendar(input, { client }),
-    script: (input: Parameters<typeof generateScript>[0], options: Omit<NonNullable<Parameters<typeof generateScript>[1]>, "client">) =>
-      generateScript(input, { ...options, client }),
-    hooks: (lines: Parameters<typeof generateHooks>[0], options: Omit<NonNullable<Parameters<typeof generateHooks>[1]>, "client">) =>
-      generateHooks(lines, { ...options, client }),
-    caption: (input: Parameters<typeof writeCaption>[0]) => writeCaption(input, { client }),
+    reviseBrief: (input: Parameters<typeof reviseBrief>[0]) => reviseBrief(input, { client }),
+    rewritePart: (input: Parameters<typeof rewritePart>[0]) => rewritePart(input, { client }),
+    ideas: (input: Parameters<typeof suggestIdeas>[0]) => suggestIdeas(input, { client }),
+    prove: (stories: Parameters<typeof proveStories>[0], deps: Omit<Parameters<typeof proveStories>[1], "client">) => proveStories(stories, { ...deps, client }),
+    versions: (input: Parameters<typeof writeVersions>[0]) => writeVersions(input, { client }),
+    check: (input: Parameters<typeof checkVersion>[0], options: Omit<NonNullable<Parameters<typeof checkVersion>[1]>, "client">) => checkVersion(input, { ...options, client }),
     report: (input: Parameters<typeof writeReportNarrative>[0]) => writeReportNarrative(input, { client }),
   };
 }

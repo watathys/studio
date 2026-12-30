@@ -2,14 +2,17 @@ import type {
   Brand,
   BrandBrief,
   BrandItem,
-  CalendarIdea,
   ContentKind,
   Hook,
   HookLetter,
+  ItemPost,
+  ItemPostStatus,
   PostStats,
   ReportNarrative,
   ReportStats,
   ScriptLine,
+  VideoIdea,
+  VideoResults,
 } from "@lore/shared";
 import type { PublishAccount } from "../publish/adapter";
 
@@ -28,8 +31,7 @@ export type ItemPatch = Partial<
     | "caption"
     | "final_render_id"
     | "final_started_at"
-    | "publish_token"
-    | "attempts"
+    | "revision_rounds"
     | "founder_note"
     | "posted_at"
   >
@@ -38,33 +40,53 @@ export type ItemPatch = Partial<
 export type JobState = "queued" | "running" | "succeeded" | "failed" | "canceled";
 export type ProjectState = "draft" | "scripting" | "voicing" | "planning" | "rendering" | "qa" | "ready" | "posted" | "failed";
 
-/** What the engine needs to know about one item to decide its next step. */
-export type WorkFacts = {
+/** What the engine needs to know about one video that is being made. */
+export type VideoFacts = {
   item: BrandItem;
-  brand: Pick<Brand, "id" | "workspace_id" | "auto_post" | "post_trial" | "hold_flagged" | "social_account_id">;
   project: { status: ProjectState } | null;
   /** The newest final render of the chosen hook made since the final started. */
-  finalRender: { id: string; status: "queued" | "running" | "succeeded" | "failed"; error: string | null } | null;
+  finalRender: { id: string; status: "queued" | "running" | "succeeded" | "failed" } | null;
   /** The quality check of that final: its state, and how many problems it left. */
   finalQa: { status: JobState; flagged: number } | null;
 };
 
-/** What the scheduler reads and writes. */
-export interface TickStore {
-  /** Items in approved, rendering, scheduled or posting, with what is known about each. */
-  listWork(): Promise<WorkFacts[]>;
+type Transition = (itemId: string, from: ItemStatus | readonly ItemStatus[], patch: ItemPatch) => Promise<boolean>;
+
+/** What moving videos along reads and writes. */
+export interface MoveStore {
+  /** Items in approved or rendering, with what is known about each. */
+  listVideosInWork(): Promise<VideoFacts[]>;
   /** Changes an item only if it is still in one of the `from` states. False when it has moved on (another run got there first). */
-  transition(itemId: string, from: ItemStatus | readonly ItemStatus[], patch: ItemPatch): Promise<boolean>;
+  transition: Transition;
+}
+
+/** One post of a scheduled video, with what posting it needs. */
+export type PostFacts = {
+  post: ItemPost;
+  item: Pick<BrandItem, "id" | "title" | "caption" | "status" | "scheduled_for" | "final_render_id">;
+  /** Instagram: post as a trial reel. */
+  trial: boolean;
+};
+
+export type PostPatch = Partial<Pick<ItemPost, "status" | "note" | "publish_token">>;
+
+/** What posting reads and writes. */
+export interface PostStore {
+  /** Posts that are scheduled or being posted. */
+  listPosts(): Promise<PostFacts[]>;
   /**
-   * Takes an item for posting in one step: `scheduled`, or `posting` that has been quiet since `staleBefore`
-   * (a run that died). Counts the attempt. Null when someone else has it.
+   * Takes a post in one step: `scheduled`, or `posting` that has been quiet since `staleBefore` (a run that died).
+   * Counts the attempt. Null when someone else has it.
    */
-  claimPosting(itemId: string, staleBefore: Date): Promise<BrandItem | null>;
+  claimPost(postId: string, staleBefore: Date): Promise<ItemPost | null>;
+  /** Changes a post only if it still has this status. */
+  /** With `attempt`, only while that attempt still has the post: a slow run cannot change what another took over. */
+  changePost(postId: string, from: ItemPostStatus, patch: PostPatch, attempt?: number): Promise<boolean>;
   signedVideoUrl(renderId: string, expiresInS: number): Promise<string>;
   loadAccount(accountId: string): Promise<PublishAccount | null>;
   expireAccount(accountId: string): Promise<void>;
-  /** Writes the post, marks the item posted and the project posted. */
-  recordPost(args: { item: BrandItem; renderId: string; accountId: string; externalId: string; isTrial: boolean; postedAt: Date }): Promise<void>;
+  /** Writes the post down. The video is posted, and its project too, once every platform has it. */
+  recordPost(args: { postId: string; renderId: string; externalId: string; isTrial: boolean; postedAt: Date }): Promise<void>;
 }
 
 export type ProjectDraft = {
@@ -86,60 +108,73 @@ export type NewProject = {
 
 export type StyleInfo = { slug: string; guide: string | undefined };
 
-/** What "Make this week" reads and writes. */
-export interface WeekStore {
+/** What writing scripts reads and writes. */
+export interface ScriptStore {
   loadBrand(brandId: string): Promise<Brand>;
   loadApprovedBrief(brandId: string): Promise<{ id: string; body: BrandBrief } | null>;
-  /** Items still at `idea` that fall due before `until`, soonest first. */
-  listIdeasDueBefore(brandId: string, until: Date): Promise<BrandItem[]>;
+  /** Approved ideas waiting for a script, first approved first. Not those that went wrong: they wait for the founder. */
+  listToWrite(brandId: string): Promise<BrandItem[]>;
   loadItems(brandId: string, ids: readonly string[]): Promise<BrandItem[]>;
   /** The project already made for an item (a half-finished earlier run), if any. */
   loadDraft(projectId: string): Promise<ProjectDraft | null>;
   createProject(project: NewProject): Promise<string>;
-  /** Links a new project to its item, only if the item still has none and is still at `idea`. False if it lost the race. */
+  /** Links a new project to its item, only if the item still has none and is still at `scripting`. False if it lost the race. */
   linkProject(itemId: string, projectId: string): Promise<boolean>;
   deleteProject(projectId: string): Promise<void>;
   styleInfo(styleVersionId: string | null): Promise<StyleInfo>;
-  /** Saves a new script version and the five hooks (replacing any), and sets the project to `scripting`. */
+  /** How the brand's own posts did; before there are any, the results file the founder gave last. Null without either. */
+  loadPastResults(brandId: string, now: Date): Promise<VideoResults | null>;
+  /** How this brand's newest videos opened, so the next one opens another way. */
+  loadEarlierHooks(brandId: string): Promise<string[]>;
+  /** Saves a new script version and its hooks (replacing any), and sets the project to `scripting`. */
   saveDraft(projectId: string, lines: ScriptLine[], hooks: Hook[]): Promise<void>;
   loadScriptLines(projectId: string): Promise<ScriptLine[]>;
   loadHooks(projectId: string): Promise<Hook[]>;
-  transition(itemId: string, from: ItemStatus | readonly ItemStatus[], patch: ItemPatch): Promise<boolean>;
+  transition: Transition;
 }
 
-/** What the calendar step reads and writes. */
-export interface CalendarStore {
+type LoadItem = (itemId: string) => Promise<{ item: BrandItem; brand: Brand } | null>;
+
+export type NewIdea = Pick<BrandItem, "slot" | "length_s" | "purpose" | "founder_note"> & { idea: VideoIdea };
+
+/** What the ideas step reads and writes. */
+export interface IdeaStore {
   loadBrand(brandId: string): Promise<Brand>;
   loadApprovedBrief(brandId: string): Promise<{ id: string; body: BrandBrief } | null>;
-  /** Everything on the calendar from `from` on. */
-  listItemsFrom(brandId: string, from: Date): Promise<BrandItem[]>;
-  /** Removes these items, but only those still at `idea` with no project. Returns how many went. */
-  deleteIdeas(itemIds: readonly string[]): Promise<number>;
-  nextSlotNumber(brandId: string): Promise<number>;
-  insertIdeas(
-    brandId: string,
-    briefId: string,
-    rows: { slot: number; scheduled_for: Date; kind: ContentKind; pillar: number; idea: CalendarIdea; length_s: number }[],
-  ): Promise<number>;
+  loadItem: LoadItem;
+  /** Everything suggested so far, whatever became of it, oldest first. */
+  listSuggested(brandId: string): Promise<Pick<BrandItem, "slot" | "kind" | "title" | "purpose">[]>;
+  insertIdeas(brandId: string, briefId: string, rows: NewIdea[]): Promise<number>;
   /** What the last report said to make next. */
   latestNextIdeas(brandId: string): Promise<{ kind: ContentKind; pillar: number; idea: string; hook_angle: string }[]>;
+  transition: Transition;
 }
 
-/** What the approval queue writes. */
-export interface ApproveStore {
+/** What generating, correcting and finishing one video reads and writes. */
+export interface VideoStore {
   loadApprovedBrief(brandId: string): Promise<{ id: string; body: BrandBrief } | null>;
-  loadItem(itemId: string): Promise<{ item: BrandItem; brand: Brand; projectStatus: ProjectState | null } | null>;
+  loadItem: LoadItem;
+  itemOfProject(projectId: string): Promise<BrandItem | null>;
   loadScript(projectId: string): Promise<{ scriptId: string; lines: ScriptLine[]; approvedAt: string | null } | null>;
   loadHooks(projectId: string): Promise<Hook[]>;
   saveLines(scriptId: string, lines: ScriptLine[]): Promise<boolean>;
   /** Stamps `approved_at` on a script that has none. False if it was already approved (a double click). */
   approveScript(scriptId: string): Promise<boolean>;
+  /** Replaces all hooks of a video: they belong to the version that was picked. */
+  saveHooks(projectId: string, hooks: Hook[]): Promise<void>;
   updateHook(projectId: string, letter: HookLetter, patch: { spoken: string; on_screen: string }): Promise<void>;
   markHookApproved(projectId: string, letter: HookLetter): Promise<void>;
   setProjectVoice(projectId: string, voiceId: string): Promise<void>;
-  /** The style one video is made in, when the founder picked another than the brand's. Only before its script is approved. */
+  /** The style one video is made in. Null until one is picked. */
+  loadProjectStyle(projectId: string): Promise<string | null>;
+  /** Only before its script is approved. */
   setProjectStyle(projectId: string, styleVersionId: string): Promise<void>;
-  transition(itemId: string, from: ItemStatus | readonly ItemStatus[], patch: ItemPatch): Promise<boolean>;
+  setProjectStatus(projectId: string, status: ProjectState): Promise<void>;
+  /** The open notes on the newest version of the video. Null when there is no version. */
+  openNotes(projectId: string): Promise<{ version: number; ids: string[] } | null>;
+  /** Which steps of making the video are done. Null when the project is gone. */
+  stepsDone(projectId: string): Promise<{ script: { id: string; voiceId: string } | null; voiceRunId: string | null; hasPlan: boolean } | null>;
+  transition: Transition;
 }
 
 /** What the monthly report reads and writes. */
@@ -148,12 +183,12 @@ export interface ReportStore {
   loadApprovedBrief(brandId: string): Promise<{ id: string; body: BrandBrief } | null>;
   /** Items that were planned in the month, posted or not, with the numbers their posts had. */
   loadMonth(brandId: string, month: string): Promise<{ planned: number; posts: MonthPost[] }>;
-  /** Followers on the first of this month and on the last day (or the nearest we have). */
-  followerRange(accountId: string | null, month: string): Promise<{ start: number | null; end: number | null }>;
+  /** Followers over all the brand's accounts, on the first of this month and on the last day (or the nearest we have). */
+  followerRange(brandId: string, month: string): Promise<{ start: number | null; end: number | null }>;
   saveReport(brandId: string, month: string, stats: ReportStats, narrative: ReportNarrative | null): Promise<void>;
 }
 
-/** A post made in the month, with its lifetime numbers at the end of the month and just before it started. */
+/** A video posted in the month: its lifetime numbers over every platform at the end of the month and just before it started. */
 export type MonthPost = Pick<PostStats, "item_id" | "title" | "kind" | "pillar" | "hook_spoken" | "hook_formula" | "posted_at"> & {
   end: { views: number; likes: number; shares: number; saves: number; comments: number } | null;
   before: { views: number; likes: number; shares: number; saves: number; comments: number } | null;

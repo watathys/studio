@@ -4,6 +4,8 @@ import type { HookLetter, Resolution, ShotList } from "@lore/shared";
 export type ClipJob = {
   list: ShotList;
   hook: HookLetter;
+  /** Where each clip of a website in the list can be read: its path to a signed address. */
+  footageUrls?: Record<string, string>;
   from: number;
   to: number;
   resolution: Resolution;

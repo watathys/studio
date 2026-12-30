@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { CreditLedgerRowSchema, PostMetricsDailyRowSchema, PostRowSchema, SocialAccountRowSchema } from "./schemas/db/social";
 import { JobRowSchema } from "./schemas/db/jobs";
-import { RenderRowSchema, RevisionNoteRowSchema, ShotListRowSchema, VoiceTakeRowSchema } from "./schemas/db/media";
+import { DrawingRowSchema, RenderRowSchema, RevisionNoteRowSchema, ShotListRowSchema, VoiceTakeRowSchema } from "./schemas/db/media";
 import { HookRowSchema, ProjectSchema, ScriptRowSchema } from "./schemas/db/project";
 import {
   ProfileSchema,
@@ -25,14 +25,18 @@ import {
   StyleViewProofSchema,
 } from "./schemas/creators";
 import {
+  BrandAccountSchema,
   BrandBriefRowSchema,
+  BrandFindSchema,
   BrandItemSchema,
   BrandJobSchema,
   BrandReportSchema,
   BrandSchema,
   GithubInstallationSchema,
+  ItemPostSchema,
   SocialAccountDailySchema,
 } from "./schemas/brand";
+import { BrandLoginSchema, SiteClipSchema } from "./schemas/site-clip";
 import { StyleSchema, StyleSummarySchema, StyleVersionSchema } from "./schemas/style";
 import { SavedVoiceRowSchema } from "./schemas/voice";
 import { WaitlistRowSchema } from "./schemas/waitlist";
@@ -84,6 +88,7 @@ export const tableDefs = {
   hooks: defineTable(HookRowSchema, ["id", "on_screen", "score", "approved", "created_at"]),
   voice_takes: defineTable(VoiceTakeRowSchema, ["id", "words", "created_at"]),
   shot_lists: defineTable(ShotListRowSchema, ["id", "note", "changes", "created_at"]),
+  drawings: defineTable(DrawingRowSchema, ["id", "brand_id", "project_id", "shared", "uses", "created_at"]),
   renders: defineTable(RenderRowSchema, [
     "id",
     "hook_letter",
@@ -94,7 +99,7 @@ export const tableDefs = {
     "created_at",
     "updated_at",
   ]),
-  revision_notes: defineTable(RevisionNoteRowSchema, ["id", "object_id", "kind", "status", "created_by", "created_at"]),
+  revision_notes: defineTable(RevisionNoteRowSchema, ["id", "object_id", "kind", "w", "h", "status", "created_by", "created_at"]),
   jobs: defineTable(JobRowSchema, [
     "id",
     "status",
@@ -172,13 +177,10 @@ export const tableDefs = {
     "github_repo",
     "style_version_id",
     "voice_id",
-    "posts_per_week",
     "post_time",
     "timezone",
-    "auto_post",
     "post_trial",
-    "hold_flagged",
-    "social_account_id",
+    "past_results",
     "created_at",
     "updated_at",
   ]),
@@ -194,9 +196,12 @@ export const tableDefs = {
   ]),
   brand_items: defineTable(BrandItemSchema, [
     "id",
+    "purpose",
+    "scheduled_for",
     "length_s",
     "founder_note",
     "status",
+    "revision_rounds",
     "project_id",
     "chosen_hook",
     "hook_spoken",
@@ -205,13 +210,28 @@ export const tableDefs = {
     "final_render_id",
     "final_started_at",
     "post_id",
-    "publish_token",
-    "attempts",
     "note",
     "posted_at",
     "created_at",
     "updated_at",
   ]),
+  brand_item_posts: defineTable(ItemPostSchema, [
+    "id",
+    "social_account_id",
+    "status",
+    "options",
+    "publish_token",
+    "attempts",
+    "note",
+    "post_id",
+    "posted_at",
+    "created_at",
+    "updated_at",
+  ]),
+  brand_logins: defineTable(BrandLoginSchema, ["status", "created_at", "updated_at"]),
+  site_clips: defineTable(SiteClipSchema, ["id", "project_id", "signed_in", "events", "uses", "removed_at", "created_at"]),
+  brand_finds: defineTable(BrandFindSchema, ["id", "used_at", "created_at"]),
+  brand_accounts: defineTable(BrandAccountSchema, ["created_at"]),
   brand_jobs: defineTable(BrandJobSchema, [
     "id",
     "status",
@@ -276,9 +296,19 @@ export type Database = {
       };
       finish_creator_payout: { Args: { p_payout: string; p_transfer_id: string }; Returns: undefined };
       creators_owed: { Args: Record<string, never>; Returns: string[] };
-      claim_brand_post: { Args: { p_item: string; p_stale_before: string }; Returns: Row<"brand_items">[] };
+      claim_brand_post: { Args: { p_post: string; p_stale_before: string }; Returns: Row<"brand_item_posts">[] };
+      schedule_brand_item: { Args: { p_item: string; p_when: string; p_posts: z.infer<typeof ItemPostSchema>["options"] }; Returns: boolean };
+      unschedule_brand_item: { Args: { p_item: string }; Returns: boolean };
+      link_brand_account: { Args: { p_brand: string; p_account: string }; Returns: string | null };
+      unlink_brand_account: { Args: { p_brand: string; p_platform: z.infer<typeof BrandAccountSchema>["platform"] }; Returns: string | null };
+      find_drawings: {
+        Args: { p_workspace: string; p_brand: string | null; p_words: string; p_limit?: number };
+        Returns: { id: string; kind: Row<"drawings">["kind"]; description: string; own: boolean }[];
+      };
+      count_site_clip_uses: { Args: { p_ids: string[] }; Returns: undefined };
+      count_drawing_uses: { Args: { p_ids: string[] }; Returns: undefined };
       record_brand_post: {
-        Args: { p_item: string; p_render: string; p_account: string; p_external_id: string; p_is_trial: boolean; p_posted_at: string };
+        Args: { p_post: string; p_render: string; p_external_id: string; p_is_trial: boolean; p_posted_at: string };
         Returns: string;
       };
     };

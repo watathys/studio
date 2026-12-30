@@ -1,5 +1,5 @@
 import { lettersFor, type Hook, type ScriptLine } from "@lore/shared";
-import { avoidedWordProblems, briefBlock, kindRule, type BrandContext } from "../brand-mode/context";
+import { briefBlock, kindRule, type BrandContext } from "../brand-mode/context";
 import { cachedBlock, createAnthropicClient, type ModelClient } from "../clients/anthropic";
 import { generateJson } from "../generate-json";
 import { HOOK_RULES } from "../prompts/hook-rules";
@@ -61,18 +61,7 @@ export async function generateHooks(
     toolName: "submit_hooks",
     toolDescription: `Submit exactly ${NUMBER_WORDS[count]} hook${count === 1 ? "" : "s"}, letters ${lettersFor(count).join(", ")}, each with its formula and rubric answers.`,
     maxTokens: 2000,
-    check: (v) => [
-      ...validateHookSet(v.hooks, leads, count),
-      ...(options.brand
-        ? avoidedWordProblems(
-            v.hooks.flatMap((h) => [
-              { label: `Hook ${h.letter} (spoken)`, text: h.spoken },
-              { label: `Hook ${h.letter} (on screen)`, text: h.on_screen },
-            ]),
-            options.brand.brief,
-          )
-        : []),
-    ],
+    check: (v) => validateHookSet(v.hooks, leads, count),
   });
 
   return value.hooks.map(toHook).sort((a, b) => a.letter.localeCompare(b.letter));

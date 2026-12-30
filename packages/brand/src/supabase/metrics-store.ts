@@ -1,7 +1,8 @@
 import type { MetricsStore } from "../engine/store";
-import { expireAccount, loadAccount, must, type Db } from "./db";
+import { loadAccount, type RefreshTokens } from "./account-tokens";
+import { expireAccount, must, type Db } from "./db";
 
-export function metricsStore(db: Db): MetricsStore {
+export function metricsStore(db: Db, refresh?: RefreshTokens): MetricsStore {
   return {
     async listPostsToSync(since) {
       const rows = must(
@@ -17,11 +18,11 @@ export function metricsStore(db: Db): MetricsStore {
     },
 
     async listAccounts() {
-      const rows = must("list accounts", await db.from("brands").select("social_account_id").not("social_account_id", "is", null));
-      return [...new Set(rows.flatMap((b) => (b.social_account_id ? [b.social_account_id] : [])))];
+      const rows = must("list accounts", await db.from("brand_accounts").select("social_account_id"));
+      return [...new Set(rows.map((b) => b.social_account_id))];
     },
 
-    loadAccount: (id) => loadAccount(db, id),
+    loadAccount: (id) => loadAccount(db, id, refresh),
     expireAccount: (id) => expireAccount(db, id),
 
     async saveMetrics(postId, date, t) {

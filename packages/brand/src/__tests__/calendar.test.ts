@@ -1,5 +1,6 @@
+import { PurposeSchema } from "@lore/shared";
 import { describe, expect, it } from "vitest";
-import { planSlots } from "../calendar/plan-slots";
+import { kindsFor } from "../calendar/kinds";
 import { addDays, localDate, monthStart, weekday, zonedInstant } from "../calendar/time";
 
 describe("time", () => {
@@ -27,67 +28,15 @@ describe("time", () => {
   });
 });
 
-const plan = (over: Partial<Parameters<typeof planSlots>[0]> = {}) =>
-  planSlots({ startDate: "2026-12-07", postsPerWeek: 3, postTime: "18:00", timezone: "UTC", ...over });
-
-describe("planSlots", () => {
-  it("covers 30 days at the chosen cadence, on spread-out weekdays", () => {
-    const slots = plan();
-    expect(slots.map((s) => weekday(s.date))).toEqual(slots.map((s) => [0, 2, 4][slots.indexOf(s) % 3]));
-    expect(slots.at(-1)!.date <= "2027-01-05").toBe(true);
-    expect(slots).toHaveLength(13); // 4 weeks x 3 + Mon Jan 4 (day 28) and Wed Jan 6 is day 30, out
+describe("kindsFor", () => {
+  it("lets the founder speak only when they told us something to say", () => {
+    for (const purpose of [undefined, ...PurposeSchema.options]) expect(kindsFor(purpose, false)).not.toContain("build_in_public");
+    expect(kindsFor("launch", true)).toEqual(["explainer", "build_in_public"]);
   });
 
-  it.each([1, 2, 3, 4, 5, 6, 7])("posts %i a week", (n) => {
-    const slots = plan({ postsPerWeek: n, days: 28 });
-    expect(slots).toHaveLength(n * 4);
-  });
-
-  it("never plans the same kind twice in a row, and mixes about 30/30/20/20", () => {
-    const slots = plan({ postsPerWeek: 7 });
-    for (let i = 1; i < slots.length; i++) expect(slots[i]!.kind).not.toBe(slots[i - 1]!.kind);
-    const share = (k: string) => slots.filter((s) => s.kind === k).length / slots.length;
-    expect(share("history_story")).toBeGreaterThan(0.2);
-    expect(share("history_story")).toBeLessThan(0.4);
-    expect(share("howto")).toBeGreaterThan(0.2);
-    expect(share("explainer")).toBeGreaterThan(0.1);
-    expect(share("explainer")).toBeLessThan(0.3);
-    expect(share("build_in_public")).toBeGreaterThan(0.1);
-    expect(share("build_in_public")).toBeLessThan(0.3);
-  });
-
-  it("gives every pillar a turn, and each kind every pillar", () => {
-    const slots = plan({ postsPerWeek: 7 });
-    expect(new Set(slots.map((s) => s.pillar))).toEqual(new Set([0, 1, 2]));
-    for (const kind of ["history_story", "howto"]) {
-      expect(new Set(slots.filter((s) => s.kind === kind).map((s) => s.pillar)).size).toBe(3);
-    }
-  });
-
-  it("is the same every time", () => {
-    expect(plan()).toEqual(plan());
-  });
-
-  it("posts at the local time, in the brand's time zone", () => {
-    const [first] = plan({ timezone: "America/Denver", postTime: "18:30" });
-    expect(first!.scheduled_for.toISOString()).toBe("2026-12-08T01:30:00.000Z");
-    expect(first!.date).toBe("2026-12-07");
-  });
-
-  it("skips days that are taken and continues slot numbers", () => {
-    const slots = plan({ firstSlot: 10, skipDates: new Set(["2026-12-07"]) });
-    expect(slots[0]!.date).toBe("2026-12-09");
-    expect(slots[0]!.slot).toBe(10);
-    expect(slots.map((s) => s.slot)).toEqual(slots.map((_, i) => 10 + i));
-  });
-
-  it("balances against what is already planned and does not repeat the kind before it", () => {
-    const slots = plan({ existing: [{ kind: "howto", date: "2026-12-04" }, { kind: "history_story", date: "2026-12-06" }] });
-    expect(slots[0]!.kind).not.toBe("history_story");
-  });
-
-  it("refuses a cadence we do not offer", () => {
-    expect(() => plan({ postsPerWeek: 0 })).toThrow(RangeError);
-    expect(() => plan({ postsPerWeek: 8 })).toThrow(RangeError);
+  it("gives only the kinds that do the job, so a video for views never needs the website", () => {
+    expect(kindsFor(undefined, false)).toEqual(["history_story", "howto", "explainer"]);
+    expect(kindsFor("views", false)).toEqual(["history_story", "howto"]);
+    expect(kindsFor("how_it_works", false)).toEqual(["explainer"]);
   });
 });

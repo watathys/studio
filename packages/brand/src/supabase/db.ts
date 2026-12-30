@@ -5,8 +5,8 @@ import {
   type BrandBrief,
   type BrandItem,
   type Database,
+  type ItemPost,
 } from "@lore/shared";
-import type { PublishAccount } from "../publish/adapter";
 import type { ItemPatch, ItemStatus } from "../engine/store";
 
 /** The service-role client. These stores bypass RLS: they run in jobs and server actions that have checked access. */
@@ -22,6 +22,7 @@ export function must<D>(what: string, r: { data: D; error: { message: string } |
 }
 
 export const asItem = (row: unknown) => row as BrandItem;
+export const asPost = (row: unknown) => row as ItemPost;
 export const asBrand = (row: unknown) => row as Brand;
 
 export async function loadBrand(db: Db, brandId: string): Promise<Brand> {
@@ -46,27 +47,17 @@ export async function loadApprovedBrief(db: Db, brandId: string): Promise<{ id: 
   return { id: row.id, body: BrandBriefSchema.parse(row.body) };
 }
 
+/** One item with its brand. */
+export async function loadItem(db: Db, itemId: string): Promise<{ item: BrandItem; brand: Brand } | null> {
+  const item = must("load item", await db.from("brand_items").select("*").eq("id", itemId).maybeSingle());
+  return item ? { item: asItem(item), brand: await loadBrand(db, item.brand_id) } : null;
+}
+
 /** Changes an item only if it is still in one of the `from` states. False when it has moved on. */
 export async function transition(db: Db, itemId: string, from: ItemStatus | readonly ItemStatus[], patch: ItemPatch): Promise<boolean> {
   const states = Array.isArray(from) ? [...from] : [from as ItemStatus];
   const r = await db.from("brand_items").update(patch).eq("id", itemId).in("status", states).select("id");
   return must("update item", r).length > 0;
-}
-
-/** The account to post as, with its token. Null when it is not connected or its token has run out. */
-export async function loadAccount(db: Db, accountId: string, now = new Date()): Promise<PublishAccount | null> {
-  // Tokens are kept out of the typed schema on purpose (nothing should `select *` them by accident), so this one
-  // read goes through an untyped client with its own row type.
-  const tokens = db as unknown as SupabaseClient;
-  const [acc, tok] = await Promise.all([
-    db.from("social_accounts").select("id, external_id, handle, status").eq("id", accountId).maybeSingle(),
-    tokens.from("social_account_tokens").select("access_token, expires_at").eq("social_account_id", accountId).maybeSingle<{ access_token: string; expires_at: string | null }>(),
-  ]);
-  const account = must("load account", acc);
-  const token = must("load token", tok);
-  if (!account || !token || account.status !== "connected") return null;
-  if (token.expires_at && Date.parse(token.expires_at) <= now.getTime()) return null;
-  return { id: account.id, externalId: account.external_id, handle: account.handle, accessToken: token.access_token };
 }
 
 export async function expireAccount(db: Db, accountId: string): Promise<void> {

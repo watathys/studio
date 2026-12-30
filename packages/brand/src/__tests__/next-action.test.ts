@@ -1,105 +1,97 @@
 import { describe, expect, it } from "vitest";
-import { nextAction, PUBLISHED_PREFIX, TIMING } from "../engine/next-action";
-import type { WorkFacts } from "../engine/store";
-import { makeBrand, makeItem } from "../testing/fixtures";
+import { nextAction, VIDEO_TIMING } from "../engine/next-action";
+import { nextPostAction, POST_TIMING, PUBLISHED_PREFIX } from "../engine/next-post";
+import type { PostFacts, VideoFacts } from "../engine/store";
+import { makeItem, makePost } from "../testing/fixtures";
 
 const NOW = new Date("2026-12-08T02:00:00Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
-function facts(over: { item?: Partial<WorkFacts["item"]>; brand?: Partial<WorkFacts["brand"]>; project?: WorkFacts["project"]; finalRender?: WorkFacts["finalRender"]; finalQa?: WorkFacts["finalQa"] }): WorkFacts {
-  const brand = makeBrand({ name: "B", social_account_id: "acc", ...over.brand });
-  return {
-    item: makeItem(brand.id, { project_id: "p", chosen_hook: "A", ...over.item }),
-    brand,
-    project: "project" in over ? (over.project as WorkFacts["project"]) : { status: "ready" },
-    finalRender: over.finalRender ?? null,
-    finalQa: over.finalQa ?? null,
-  };
+function facts(over: Partial<Omit<VideoFacts, "item">> & { item?: Partial<VideoFacts["item"]> }): VideoFacts {
+  return { project: { status: "ready" }, finalRender: null, finalQa: null, ...over, item: makeItem("b", { project_id: "p", chosen_hook: "A", updated_at: ago(10 * MIN), ...over.item }) };
 }
 
-describe("approved", () => {
-  it("waits for the draft, then starts the final", () => {
-    expect(nextAction(facts({ item: { status: "approved" }, project: { status: "planning" } }), NOW).type).toBe("wait");
-    expect(nextAction(facts({ item: { status: "approved" }, project: { status: "ready" } }), NOW).type).toBe("start_final");
+describe("a draft being made", () => {
+  const approved = (project: VideoFacts["project"], item: Partial<VideoFacts["item"]> = {}) => nextAction(facts({ item: { status: "approved", ...item }, project }), NOW);
+
+  it("waits while it is made, then moves to Review", () => {
+    for (const status of ["voicing", "planning", "rendering", "qa"] as const) expect(approved({ status }).type).toBe("wait");
+    expect(approved({ status: "ready" }).type).toBe("draft_ready");
   });
-  it("fails when the draft failed, and asks for a person when the project is gone", () => {
-    expect(nextAction(facts({ item: { status: "approved" }, project: { status: "failed" } }), NOW).type).toBe("fail");
-    expect(nextAction(facts({ item: { status: "approved" }, project: null }), NOW).type).toBe("attention");
+  it("fails when the project failed or is gone", () => {
+    expect(approved({ status: "failed" }).type).toBe("draft_failed");
+    expect(approved(null).type).toBe("draft_failed");
+  });
+  it("stops a video that has been going for more than a day", () => {
+    expect(approved({ status: "rendering" }, { updated_at: ago(VIDEO_TIMING.draftTotalMs + MIN) })).toMatchObject({ type: "draft_failed", note: expect.stringContaining("more than a day") });
   });
 });
 
-describe("rendering", () => {
-  const rendering = (over: Parameters<typeof facts>[0] = {}) =>
-    facts({ ...over, item: { status: "rendering", final_started_at: ago(10 * MIN), ...over.item } });
-  const done = { id: "r1", status: "succeeded", error: null } as const;
+describe("a final being made", () => {
+  const rendering = (over: Parameters<typeof facts>[0] = {}) => nextAction(facts({ ...over, item: { status: "rendering", final_started_at: ago(10 * MIN), ...over.item } }), NOW);
+  const done = { id: "r1", status: "succeeded" } as const;
 
-  it("waits while the render has not appeared, then fails if it never does", () => {
-    expect(nextAction(rendering(), NOW).type).toBe("wait");
-    expect(nextAction(rendering({ item: { final_started_at: ago(TIMING.finalStartMs + MIN) } }), NOW).type).toBe("fail");
+  it("waits while the render has not appeared, then gives up if it never does", () => {
+    expect(rendering().type).toBe("wait");
+    expect(rendering({ item: { final_started_at: ago(VIDEO_TIMING.finalStartMs + MIN) } })).toMatchObject({ type: "final_failed", note: expect.stringContaining("never started") });
   });
-  it("waits while rendering, and says a worker is missing after a day", () => {
-    expect(nextAction(rendering({ finalRender: { id: "r1", status: "running", error: null } }), NOW).type).toBe("wait");
-    expect(nextAction(rendering({ item: { final_started_at: ago(25 * HOUR) }, finalRender: { id: "r1", status: "queued", error: null } }), NOW)).toMatchObject({ type: "attention" });
+  it("waits while rendering, and stops after a day", () => {
+    expect(rendering({ finalRender: { id: "r1", status: "running" } }).type).toBe("wait");
+    expect(rendering({ item: { final_started_at: ago(25 * HOUR) }, finalRender: { id: "r1", status: "queued" } }).type).toBe("final_failed");
   });
-  it("fails with the render's own error", () => {
-    expect(nextAction(rendering({ finalRender: { id: "r1", status: "failed", error: "out of memory" } }), NOW)).toMatchObject({ type: "fail", note: expect.stringContaining("out of memory") });
+  it("fails when the render failed", () => {
+    expect(rendering({ finalRender: { id: "r1", status: "failed" } }).type).toBe("final_failed");
   });
   it("waits for the quality check", () => {
-    expect(nextAction(rendering({ finalRender: done, finalQa: { status: "running", flagged: 0 } }), NOW).type).toBe("wait");
+    expect(rendering({ finalRender: done, finalQa: { status: "running", flagged: 0 } }).type).toBe("wait");
+    expect(rendering({ finalRender: done, project: { status: "qa" } }).type).toBe("wait");
   });
-  it("schedules a clean final", () => {
-    expect(nextAction(rendering({ finalRender: done, finalQa: { status: "succeeded", flagged: 0 } }), NOW)).toEqual({ type: "finalized", renderId: "r1", hold: false, note: null });
+  it("finishes a clean final without a note", () => {
+    expect(rendering({ finalRender: done, finalQa: { status: "succeeded", flagged: 0 } })).toEqual({ type: "finished", renderId: "r1", note: null });
   });
-  it("holds a flagged final for a person, unless the brand posts flagged videos", () => {
-    const flagged = { status: "succeeded", flagged: 2 } as const;
-    expect(nextAction(rendering({ finalRender: done, finalQa: flagged }), NOW)).toMatchObject({ type: "finalized", hold: true, note: expect.stringContaining("2 things") });
-    expect(nextAction(rendering({ brand: { hold_flagged: false }, finalRender: done, finalQa: flagged }), NOW)).toMatchObject({ hold: false });
-  });
-  it("treats a check that did not run as unknown: held by default", () => {
-    expect(nextAction(rendering({ finalRender: done, finalQa: { status: "failed", flagged: 0 } }), NOW)).toMatchObject({ type: "finalized", hold: true });
-    expect(nextAction(rendering({ finalRender: done, project: { status: "qa" } }), NOW).type).toBe("wait");
+  it("finishes a flagged or unchecked final too, and says what the check found", () => {
+    expect(rendering({ finalRender: done, finalQa: { status: "succeeded", flagged: 2 } })).toMatchObject({ type: "finished", note: expect.stringContaining("2 things") });
+    expect(rendering({ finalRender: done, finalQa: { status: "succeeded", flagged: 1 } })).toMatchObject({ type: "finished", note: expect.stringContaining("1 thing.") });
+    expect(rendering({ finalRender: done, finalQa: { status: "failed", flagged: 0 } })).toMatchObject({ type: "finished", note: expect.stringContaining("did not run") });
+    expect(rendering({ finalRender: done, finalQa: null })).toMatchObject({ type: "finished", note: expect.stringContaining("did not run") });
   });
 });
 
-describe("scheduled", () => {
-  const scheduled = (over: Parameters<typeof facts>[0] = {}) =>
-    facts({ ...over, item: { status: "scheduled", final_render_id: "r1", scheduled_for: ago(MIN), ...over.item } });
-
-  it("posts when due, auto-post is on, an account is connected", () => {
-    expect(nextAction(scheduled(), NOW).type).toBe("publish");
-  });
-  it("waits before the time, with auto-post off, or with no account", () => {
-    expect(nextAction(scheduled({ item: { scheduled_for: new Date(NOW.getTime() + MIN).toISOString() } }), NOW).type).toBe("wait");
-    expect(nextAction(scheduled({ brand: { auto_post: false } }), NOW).type).toBe("wait");
-    expect(nextAction(scheduled({ brand: { social_account_id: null } }), NOW).type).toBe("wait");
-  });
-  it("does not post something that is days late on its own", () => {
-    expect(nextAction(scheduled({ item: { scheduled_for: ago(TIMING.missedAfterMs + MIN) } }), NOW).type).toBe("attention");
-  });
-  it("spaces retries out", () => {
-    expect(nextAction(scheduled({ item: { attempts: 1, updated_at: ago(2 * MIN) } }), NOW).type).toBe("wait");
-    expect(nextAction(scheduled({ item: { attempts: 1, updated_at: ago(TIMING.retryDelayMs + MIN) } }), NOW).type).toBe("publish");
-  });
-});
-
-describe("posting", () => {
-  const posting = (over: Partial<WorkFacts["item"]>) => facts({ item: { status: "posting", final_render_id: "r1", ...over } });
-  it("leaves a fresh claim alone, takes over a dead one", () => {
-    expect(nextAction(posting({ attempts: 1, updated_at: ago(MIN) }), NOW).type).toBe("wait");
-    expect(nextAction(posting({ attempts: 1, updated_at: ago(TIMING.stalePostingMs + MIN) }), NOW).type).toBe("publish");
-  });
-  it("gives up after the last attempt", () => {
-    expect(nextAction(posting({ attempts: 3, updated_at: ago(HOUR) }), NOW).type).toBe("fail");
-  });
-  it("never posts again once the platform has the post: it only writes it down", () => {
-    expect(nextAction(posting({ attempts: 1, updated_at: ago(MIN), publish_token: `${PUBLISHED_PREFIX}M99` }), NOW)).toEqual({ type: "finish_recording", externalId: "M99" });
-  });
-});
-
-describe("everything else", () => {
-  it.each(["idea", "skipped", "in_review", "needs_attention", "posted", "failed"] as const)("leaves %s alone", (status) => {
+it("leaves every other video alone", () => {
+  for (const status of ["idea", "skipped", "scripting", "in_review", "draft_ready", "finished", "scheduled", "posted", "failed"] as const) {
     expect(nextAction(facts({ item: { status } }), NOW).type).toBe("wait");
+  }
+});
+
+describe("a post", () => {
+  const next = (post: Partial<PostFacts["post"]>, item: Partial<PostFacts["item"]> = {}) =>
+    nextPostAction({ post: makePost("i", { updated_at: ago(HOUR), ...post }), item: makeItem("b", { status: "scheduled", scheduled_for: ago(MIN), ...item }), trial: true }, NOW);
+
+  it("waits for its time, then posts", () => {
+    expect(next({}, { scheduled_for: new Date(NOW.getTime() + MIN).toISOString() }).type).toBe("wait");
+    expect(next({}).type).toBe("publish");
+  });
+  it("does nothing when its video is not on the calendar", () => {
+    expect(next({}, { status: "finished", scheduled_for: null }).type).toBe("wait");
+  });
+  it("asks a person when it is more than two days late", () => {
+    expect(next({}, { scheduled_for: ago(POST_TIMING.missedAfterMs + MIN) }).type).toBe("attention");
+  });
+  it("spaces out its tries", () => {
+    expect(next({ attempts: 1, updated_at: ago(5 * MIN) }).type).toBe("wait");
+    expect(next({ attempts: 1, updated_at: ago(11 * MIN) }).type).toBe("publish");
+  });
+  it("leaves a running attempt alone, then takes it over once it is stale", () => {
+    expect(next({ status: "posting", attempts: 1, updated_at: ago(5 * MIN) }).type).toBe("wait");
+    expect(next({ status: "posting", attempts: 1, updated_at: ago(16 * MIN) }).type).toBe("publish");
+    expect(next({ status: "posting", attempts: 3, updated_at: ago(16 * MIN) }).type).toBe("fail");
+  });
+  it("only writes down a post that is already on the platform", () => {
+    expect(next({ status: "posting", attempts: 3, publish_token: `${PUBLISHED_PREFIX}M9`, updated_at: ago(MIN) })).toEqual({ type: "finish_recording", externalId: "M9" });
+  });
+  it("is done once posted, failed or waiting for a person", () => {
+    for (const status of ["posted", "failed", "needs_attention"] as const) expect(next({ status }).type).toBe("wait");
   });
 });

@@ -202,7 +202,7 @@ export const ANIME_LOOK: Look<FigureSpec> = {
   },
   /** the world streaks when somebody feels something */
   over(ctx, shot, f, s) {
-    if (s > 0.5 || !shot.cast.some((c) => BIG.has(c.part.face))) return;
+    if (s > 0.5 || !shot.cast.some((c) => !c.part.calm && BIG.has(c.part.face))) return;
     speedLines(ctx, Math.floor(f / 2), 560 + s * 900, "#ffffff", 0.75 * (1 - s / 0.5));
   },
   /** black on white, white on black, and there */

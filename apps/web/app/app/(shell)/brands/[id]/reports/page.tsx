@@ -1,19 +1,14 @@
-import { notFound } from "next/navigation";
 import { CONTENT_KIND_LABELS, type GroupStats, type PostStats } from "@lore/shared";
 import { EmptyState, PageHeader, Panel } from "@/components/app/page-header";
 import { monthLabel, number } from "@/components/brands/format";
-import { loadBrandFor } from "@/lib/brands/context";
+import { brandPage } from "@/lib/brands/context";
 import { loadReports, type ReportView } from "@/lib/brands/data";
-import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Reports · Lore Studio" };
 
 export default async function ReportsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const supabase = await createClient();
-  const brand = await loadBrandFor(supabase, id);
-  if (!brand) notFound();
-  const reports = await loadReports(supabase, brand.id);
+  const { supabase, brandId, brand } = await brandPage(params);
+  const [reports] = await Promise.all([loadReports(supabase, brandId), brand]);
 
   const header = <PageHeader title="Reports" description="Once a month: how the posts did, which hooks worked, and what to make next." />;
 
@@ -105,7 +100,7 @@ function Report({ report }: { report: ReportView }) {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-ink-secondary">These feed the next calendar you plan.</p>
+          <p className="mt-3 text-sm text-ink-secondary">The next video ideas are built on these.</p>
         </Block>
       ) : null}
     </section>

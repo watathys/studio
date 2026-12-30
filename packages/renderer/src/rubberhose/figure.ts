@@ -4,6 +4,7 @@ import type { ArmPose } from "../flat/rig";
 import { held, mirror, type FigureState } from "../flat/figure";
 import { ellipse, limb, xform, type Pt } from "../flat/geom";
 import type { Groups } from "../flat/look";
+import { wearAt, type Wear as Worn, type WearAt } from "../flat/wear";
 import { bar, blob, box, oval, poly, round, type Color, type Shape } from "../flat/shapes";
 import { faceShapes, INK, WHITE } from "./face";
 import { CY, hardhat, headOf, tophat, type HeadKind } from "./heads";
@@ -16,6 +17,8 @@ export interface CritterSpec {
   hat?: "hardhat" | "tophat"; hatColor?: Color; tie?: Color; glasses?: boolean; monocle?: boolean; lashes?: boolean;
   /** 1 = average */
   width?: number;
+  /** drawn on them for one video */
+  worn?: Worn;
 }
 
 /** bobs per second: the whole film keeps this time, an easy stroll */
@@ -103,10 +106,13 @@ export function critter(s: CritterSpec, st: FigureState): Groups {
   const h = headOf(s.head, s.c, s.c2, turn, b.sway - g.lean * side * 0.5 - g.head.a * side);
   const face = faceShapes(g.face, turn, g.blink, { x: h.face[0], y: h.face[1], k: h.face[2], skin: h.skin, nose: s.nose, blush: s.blush ?? "#f58f7c", lashes: !!s.lashes, glasses: !!s.glasses, monocle: !!s.monocle });
   const hat = s.hat === "hardhat" ? hardhat(s.hatColor ?? "#ffc93c") : s.hat === "tophat" ? tophat(s.hatColor ?? INK, s.trim) : [];
+  const { worn } = s;
+  const chest: WearAt = { x: 0, y: NECK + 6, kx: 0.5 * w, ky: 0.8 };
+  const over = worn?.head.length ? [...wearAt(worn.head, { x: 0, y: h.face[1], kx: 1.18, ky: 0.94 }), ...face] : [];
   return {
-    behind: up([...(g.off.over ? [] : arms.off), ...(g.main.over ? [] : [...arms.main, ...thing])]),
-    body: [...leg(-1, g.feet[side === -1 ? 0 : 1], crouch, side, s.shoes), ...leg(1, g.feet[side === 1 ? 0 : 1], crouch, side, s.shoes), ...up([box(-14, NECK - 14, 28, 34, INK, { line: 0 }), ...body(s)])],
-    head: [...h.back, ...h.base, ...face, ...h.top, ...hat].map((x) => ({ ...x, p: lift(nod(x.p)) })),
+    behind: up([...wearAt(worn?.back, chest), ...(g.off.over ? [] : arms.off), ...(g.main.over ? [] : [...arms.main, ...thing])]),
+    body: [...leg(-1, g.feet[side === -1 ? 0 : 1], crouch, side, s.shoes), ...leg(1, g.feet[side === 1 ? 0 : 1], crouch, side, s.shoes), ...up([box(-14, NECK - 14, 28, 34, INK, { line: 0 }), ...body(s), ...wearAt(worn?.body, chest)])],
+    head: [...h.back, ...h.base, ...face, ...h.top, ...over, ...hat].map((x) => ({ ...x, p: lift(nod(x.p)) })),
     front: up([...(s.tie ? bow(s.tie) : []), ...(g.off.over ? arms.off : []), ...(g.main.over ? [...thing, ...arms.main] : [])]),
   };
 }

@@ -30,7 +30,7 @@ export const soundTask = task({
     }
 
     const result = await runSoundJob(payload.projectId, { library, project: supabaseSoundProjectStore(db) });
-    if (result.planned.skipped.length) logger.warn("some sound effects could not be made", { skipped: result.planned.skipped });
+    if (result.planned?.skipped.length) logger.warn("some sound effects could not be made", { skipped: result.planned.skipped });
     return { status: "done" as const, shotListVersion: result.shotListVersion, mixes: result.mix.paths };
   },
 });

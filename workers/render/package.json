@@ -37,6 +37,8 @@
     "./stills": "./src/stills/index.ts",
     "./sound": "./src/sound/index.ts",
     "./notify": "./src/notify/index.ts",
-    "./pipeline": "./src/pipeline/index.ts"
+    "./pipeline": "./src/pipeline/index.ts",
+    "./revise": "./src/revise/index.ts",
+    "./site-film": "./src/site-film/index.ts"
   }
 }

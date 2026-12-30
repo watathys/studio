@@ -4,6 +4,7 @@ import { bending, cartoonHead, held, mirror, NECK_Y, SHOULDER_Y, type FigureLook
 import { limb, type Pt } from "../flat/geom";
 import type { Groups } from "../flat/look";
 import type { ArmPose } from "../flat/rig";
+import { wearAt, type WearAt } from "../flat/wear";
 import { bar, blob, oval, poly, round, type Color, type Shape } from "../flat/shapes";
 
 const PEN = 12; // how thick the body is drawn
@@ -53,10 +54,13 @@ export function stickParts(s: FigureSpec, look: FigureLook, st: FigureState, ink
   const thing = st.holds ? held(st.holds, g.main, side) : [];
   const apron = s.apron ? [round(-30, -330, 60, 150, 10, s.apron), bar([[-26, -326], [-12, -392]], 6, ink), bar([[26, -326], [12, -392]], 6, ink)] : [];
   const scarf = s.scarf ? [blob([[-30, -416], [30, -416], [34, -394], [-34, -394]], s.scarf), poly([[8, -396], [28, -398], [34, -326], [12, -324]], s.scarf)] : [];
+  const { worn } = s;
+  const chest: WearAt = { x: 0, y: SHOULDER_Y - 6, kx: 0.42 * (s.width ?? 1), ky: 0.9 };
+  const h = cartoonHead(s, look, st);
   return {
-    behind: up([...(g.off.over ? [] : off), ...(g.main.over ? [] : [...main, ...thing])]),
-    body: [...leg(-1, g.feet[side === -1 ? 0 : 1], g.crouch, side, ink), ...leg(1, g.feet[side === 1 ? 0 : 1], g.crouch, side, ink), ...up([stroke([NECK, [0, HIP]], ink), ...garment(s, ink), ...apron, ...scarf])],
-    head: top(cartoonHead(s, look, st).shapes),
+    behind: up([...wearAt(worn?.back, chest), ...(g.off.over ? [] : off), ...(g.main.over ? [] : [...main, ...thing])]),
+    body: [...leg(-1, g.feet[side === -1 ? 0 : 1], g.crouch, side, ink), ...leg(1, g.feet[side === 1 ? 0 : 1], g.crouch, side, ink), ...up([stroke([NECK, [0, HIP]], ink), ...garment(s, ink), ...apron, ...scarf, ...wearAt(worn?.body, chest)])],
+    head: top(worn?.head.length ? [...h.shapes, ...wearAt(worn.head, h.at), ...h.face] : h.shapes),
     front: up([...(g.off.over ? off : []), ...(g.main.over ? [...thing, ...main] : [])]),
   };
 }

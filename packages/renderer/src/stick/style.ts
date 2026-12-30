@@ -7,6 +7,7 @@ import { CAST, EXTRAS } from "./cast";
 
 export const STYLE: FlatStyle = {
   slug: "stick-figure", sets: setsById(SETS), heights: Object.fromEntries(CAST.map((c) => [c.id, c.height])), extras: EXTRAS.length, personPx: 700,
+  softChanges: ["cut", "dissolve", "slide", "curtain", "wipe", "rise"], // its own change is too loud for a calm topic
 };
 export const CATALOG = flatCatalog(SETS, CAST);
 

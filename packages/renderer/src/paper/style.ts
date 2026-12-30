@@ -55,7 +55,7 @@ A model world cut from card, filmed like a macro shot of a real diorama: a grass
 ## Casting and acting
 - One or two people per shot, three at most. Background people go in \`crowd\`. Shots with no people are welcome: a valley, a herd, a falling fence.
 - Cast people whose coats differ: explorer (yellow) with inventor (purple), neighbour (red) with shopkeeper (blue).
-- People are small puppets: they breathe, sway and ease into a second pose once in a longer shot. They do not sit or turn their backs, and their mouths do not move: the voice-over is narration.
+- People are small puppets: they breathe, sway and ease into a second pose once in a longer shot. They never turn their backs, and sit or lie only in a place drawn for this video that says so; their mouths do not move: the voice-over is narration.
 - Choose poses that read from afar: \`open\`, \`present\`, \`point\`, \`wave\`, \`raise\`, \`hips\`. Held things go in \`holds\` with pose \`chest\` or \`present\`.
 
 ## Light is the season

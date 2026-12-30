@@ -18,11 +18,24 @@ const TASK_ENV = [
   // Creator payouts: what one credit is worth, and the Stripe key that sends the money.
   "CREDIT_VALUE_CENTS",
   "STRIPE_SECRET_KEY",
-  // Brand mode: reading GitHub repositories, and how videos are posted (`dry-run` unless set to `instagram`).
+  // Brand mode: reading GitHub repositories, and how videos are posted (`dry-run` unless set to `live`), and our app with
+  // each platform (sign-ins are renewed while the worker posts).
   "GITHUB_APP_ID",
   "GITHUB_APP_PRIVATE_KEY",
   "PUBLISH_ADAPTER",
   "INSTAGRAM_API_VERSION",
+  "INSTAGRAM_APP_ID",
+  "INSTAGRAM_APP_SECRET",
+  "TIKTOK_CLIENT_KEY",
+  "TIKTOK_CLIENT_SECRET",
+  "YOUTUBE_CLIENT_ID",
+  "YOUTUBE_CLIENT_SECRET",
+  // The script team in Atonom.
+  "ATONOM_API_KEY",
+  "YOUTUBE_API_KEY",
+  "INSTAGRAM_LOOKUP_USER_ID",
+  "INSTAGRAM_LOOKUP_TOKEN",
+  "X_BEARER_TOKEN",
 ];
 
 export default defineConfig({

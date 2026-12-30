@@ -1,6 +1,7 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import type { VoiceListing } from "@lore/ai";
 import { LoopingVideo } from "@/components/looping-video";
 import { cn } from "@/lib/utils";
@@ -13,17 +14,18 @@ type StyleProps = {
   name: string;
   styles: readonly StyleChoice[];
   value: string | null;
-  brandStyleId: string | null;
+  /** The style of the last video they generated. */
+  lastStyleId: string | null;
   onChange: (id: string) => void;
   /** Off for videos in other tabs, so only one set of clips plays at a time. */
   playing: boolean;
 };
 
 /**
- * Every style as a 9:16 clip of what it looks like, to pick from for this one video. The brand's style is picked
+ * Every style as a 9:16 clip of what it looks like, to pick from for this one video. The one used last is picked
  * until the founder picks another.
  */
-export function StylePicker({ name, styles, value, brandStyleId, onChange, playing }: StyleProps) {
+export function StylePicker({ name, styles, value, lastStyleId, onChange, playing }: StyleProps) {
   if (!styles.length) return <p className="text-sm text-ink-secondary">No styles are available yet.</p>;
   return (
     <fieldset>
@@ -52,7 +54,7 @@ export function StylePicker({ name, styles, value, brandStyleId, onChange, playi
                 ) : null}
               </span>
               <span className="mt-2 block text-[13px] font-semibold leading-tight text-ink">{s.name}</span>
-              <span className="block text-[12px] text-ink-muted">{s.id === brandStyleId ? "Your brand's style" : `by ${s.creator}`}</span>
+              <span className="block text-[12px] text-ink-muted">{s.id === lastStyleId ? "Your last pick" : `by ${s.creator}`}</span>
             </label>
           );
         })}
@@ -74,8 +76,21 @@ type VoiceProps = {
   savedVoiceIds: readonly string[];
 };
 
-/** The recommended voice by default; "Another voice" opens the whole library to pick from. */
+/** The recommended voice by default; "Another voice" opens the whole library, which closes again once one is picked. */
 export function VoicePicker({ name, fallback, fallbackLabel, custom, choosing, onChoosing, onPick, savedVoiceIds }: VoiceProps) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const libraryId = useId();
+  const chooseAnother = () => {
+    onChoosing(true);
+    setOpen(!custom);
+  };
+  const pick = (voice: VoiceListing) => {
+    onPick(voice);
+    setOpen(false);
+    // The list was long and is gone now: bring the reader back to the voice they picked.
+    toggle.current?.focus();
+  };
   const option =
     "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border bg-canvas-card p-3 text-sm transition-colors hover:border-border-strong has-[:checked]:border-accent has-[:checked]:bg-accent-subtle has-[:checked]:ring-1 has-[:checked]:ring-accent";
   return (
@@ -88,15 +103,28 @@ export function VoicePicker({ name, fallback, fallbackLabel, custom, choosing, o
         </span>
       </label>
       <label className={option}>
-        <input type="radio" name={name} className="mt-1 accent-[rgb(47_91_255)]" checked={choosing} onChange={() => onChoosing(true)} />
+        <input type="radio" name={name} className="mt-1 accent-[rgb(47_91_255)]" checked={choosing} onChange={chooseAnother} />
         <span>
           <span className="font-semibold text-ink">Another voice</span>{" "}
-          <span className="text-ink-secondary">{custom ? `Picked: ${custom.name}` : "Pick one from the library below"}</span>
+          <span className="text-ink-secondary">{custom ? `Picked: ${custom.name}` : "Pick one from the library"}</span>
         </span>
       </label>
       {choosing ? (
-        <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
-          <VoiceBrowser selectedId={custom?.id ?? null} onPick={onPick} recommendedIds={[fallback.id]} initialSavedIds={savedVoiceIds} />
+        <button
+          ref={toggle}
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? libraryId : undefined}
+          onClick={() => setOpen((o) => !o)}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-accent hover:bg-accent-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {open ? "Hide voices" : custom ? "Change voice" : "Show voices"}
+          <ChevronDown className={cn("size-4 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} aria-hidden />
+        </button>
+      ) : null}
+      {choosing && open ? (
+        <div id={libraryId} className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
+          <VoiceBrowser selectedId={custom?.id ?? null} onPick={pick} recommendedIds={[fallback.id]} initialSavedIds={savedVoiceIds} />
         </div>
       ) : null}
     </fieldset>

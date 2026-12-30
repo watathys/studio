@@ -4,13 +4,17 @@ import { actAt, extraAt, type Actor } from "./act";
 import { BLEED, FRAME, layerCam, LAYERS, signPop, type FlatCam } from "./camera";
 import { compose } from "./composite";
 import type { Drawer } from "./CanvasFilm";
+import { clothed, dressFigure, looksLike } from "./dress";
+import { BED } from "./furniture";
 import { foregroundOf, foregroundSlide } from "./foreground";
 import { marksFor, type Mark } from "./fx";
 import { easeInOut, ellipse, limb, TAU } from "./geom";
 import { trace, type Ctx } from "./ink";
 import type { Groups, Job, Kind, Look } from "./look";
-import { flatShotIndexAt, PROP_UNIT, type FlatPlan, type FlatShot } from "./plan";
-import type { Shape } from "./shapes";
+import { flatShotIndexAt, HEAD_AT, PROP_UNIT, type FlatCast, type FlatPlan, type FlatShot } from "./plan";
+import type { FlatProp } from "./props";
+import { box, type Shape } from "./shapes";
+import { asleepShut, LIE, seated } from "./posture";
 import { fitText, measurer } from "./text";
 import { outgoing, transitionAt } from "./transitions";
 
@@ -19,7 +23,7 @@ const NEAR_PAD = 300;
 const MAX_RES = 1.7; // plates are painted sharper for close shots, up to this
 
 /** `sky` is behind everything that floats in it (the clouds), so they can drift. */
-interface Plates { shot: FlatShot; sky: OffscreenCanvas | null; clouds: readonly Shape[]; back: OffscreenCanvas; mid: OffscreenCanvas; near: OffscreenCanvas | null; side: 1 | -1; wall: string }
+interface Plates { shot: FlatShot; sky: OffscreenCanvas | null; clouds: readonly Shape[]; back: OffscreenCanvas; mid: OffscreenCanvas; /** furniture between us and the people */ front: OffscreenCanvas | null; near: OffscreenCanvas | null; side: 1 | -1; wall: string }
 
 const apply = (ctx: Ctx, c: FlatCam): void => {
   ctx.translate(FRAME.w / 2, FRAME.h / 2);
@@ -29,18 +33,25 @@ const apply = (ctx: Ctx, c: FlatCam): void => {
 };
 const frameCanvas = (): OffscreenCanvasRenderingContext2D => new OffscreenCanvas(FRAME.w, FRAME.h).getContext("2d")!;
 
+/** A lively style telling a calmer topic runs its petals, mist and sparkles at this speed. */
+const TAMED = 0.5;
+
 export class FilmDrawer<S> implements Drawer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly from = frameCanvas();
   private readonly to = frameCanvas();
   private plates: Plates[] = [];
+  private readonly specs = new WeakMap<FlatCast, S>();
   private readonly calm: boolean;
+  /** how fast the style's own effects run: petals, mist, sparkles */
+  private readonly ease: number;
 
   constructor(canvas: HTMLCanvasElement, private readonly plan: FlatPlan, private readonly look: Look<S>) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("flat film: no 2D canvas");
     this.ctx = ctx;
-    this.calm = plan.pace === "calm";
+    this.calm = plan.pace !== "lively";
+    this.ease = plan.tamed ? TAMED : 1;
   }
 
   frame(f: number): void {
@@ -122,10 +133,12 @@ export class FilmDrawer<S> implements Drawer {
       sky: clouds.length ? layer(walls) : null,
       back: layer((ctx) => {
         if (!clouds.length) walls(ctx);
+        this.paint(ctx, (set.panes ?? []).map((q) => box(q.x, q.y, q.w, q.h, "sky", { line: 0, dir: 0 })), this.job(shot, "set", 15, 0));
         this.paint(ctx, set.back.filter((q) => q.c !== "cloud"), this.job(shot, "set", 20, 0));
         idle(ctx, "back");
         halos(ctx);
       }),
+      front: set.front?.length ? layer((ctx) => this.paint(ctx, set.front!, this.job(shot, "set", 260, 0))) : null,
       mid: layer((ctx) => {
         this.paint(ctx, set.mid, this.job(shot, "set", 200, 0));
         idle(ctx, "mid");
@@ -157,7 +170,7 @@ export class FilmDrawer<S> implements Drawer {
     const within = (depth: number, draw: () => void) => { ctx.save(); apply(ctx, layerCam(cam, depth)); draw(); ctx.restore(); };
     const plate = (img: OffscreenCanvas) => ctx.drawImage(img, -BLEED, -BLEED, PLATE.w, PLATE.h);
     const layer = (at: "back" | "mid", img: OffscreenCanvas, after?: () => void) => within(LAYERS[at], () => {
-      look.stir?.(ctx, at, shot, shot.enter === "first" ? s + 9 : s); // the first frame is the cover: everything stands
+      look.stir?.(ctx, at, shot, shot.enter === "first" ? s + 9 : s * this.ease); // the first frame is the cover: everything stands
       plate(img);
       after?.();
       if (shot.sign && shot.signShown(time) && set.board?.layer === at) this.sign(ctx, shot, shot.enter === "match" || (this.calm && shot.enter === "first") ? 9 : s); // the cover has its words
@@ -175,7 +188,7 @@ export class FilmDrawer<S> implements Drawer {
         ctx.rect(b.x - 24, b.y - 24, b.w + 48, b.h + 48);
         ctx.clip("evenodd");
       }
-      look.live(ctx, shot, plates.wall, time);
+      look.live(ctx, shot, plates.wall, time * this.ease);
       ctx.restore();
     });
     layer("mid", plates.mid);
@@ -183,10 +196,14 @@ export class FilmDrawer<S> implements Drawer {
     apply(ctx, cam);
     for (const e of shot.extras) this.person(ctx, look.extras[e.who]!, e, extraAt(e, acted * (this.calm ? 0.6 : 1)), undefined, this.job(shot, "extra", 0, two, e.x), time + (e.seed % 5) * 0.09);
     for (const c of shot.cast) {
-      const def = look.cast[c.char];
-      if (def) this.person(ctx, def.spec, c, actAt(c.part, acted), c.holds, this.job(shot, "person", 0, two, c.x), time);
+      const spec = this.specOf(c);
+      if (!spec) continue;
+      ctx.save();
+      if (c.lies) { ctx.beginPath(); ctx.rect(-BLEED, -BLEED, BED.covered + BLEED, PLATE.h); ctx.clip(); } // the rest is under the covers
+      this.person(ctx, spec, c, this.posed(shot, c, acted), c.thing, this.job(shot, "person", 0, two, c.x), time);
+      ctx.restore();
     }
-    shot.props.forEach((p, i) => {
+    const things = () => shot.props.forEach((p, i) => {
       const { k, a, on } = signPop(shot.enter === "trans" && !this.calm ? s + 0.02 : 9, i, shot.seed); // things land too
       if (!on) return;
       ctx.save();
@@ -196,7 +213,10 @@ export class FilmDrawer<S> implements Drawer {
       this.paint(ctx, p.def.draw(), this.job(shot, "prop", 90, two, p.x));
       ctx.restore();
     });
-    for (const c of shot.cast) this.marks(ctx, marksFor(c.part, c.x, c.y, acted, undefined, look.face), shot, two);
+    if (!set.surface) things();
+    if (plates.front) plate(plates.front);
+    if (set.surface) things();
+    for (const c of shot.cast) if (!c.lies) this.marks(ctx, marksFor(c.part, c.x, c.y, acted, undefined, look.face), shot, two);
     ctx.restore();
     if (plates.near) {
       const n = foregroundSlide(cam, shot.cam(shot.a + (shot.b - shot.a) * 0.4), plates.side);
@@ -207,7 +227,7 @@ export class FilmDrawer<S> implements Drawer {
       ctx.drawImage(plates.near, -FRAME.w / 2 - NEAR_PAD, -FRAME.h / 2 - NEAR_PAD, FRAME.w + NEAR_PAD * 2, FRAME.h + NEAR_PAD * 2);
       ctx.restore();
     }
-    look.over?.(ctx, shot, f, s, cam);
+    look.over?.(ctx, shot, f * this.ease, s, cam);
   }
 
   /** The words of a sign, a line at a time. */
@@ -245,14 +265,32 @@ export class FilmDrawer<S> implements Drawer {
     });
   }
 
-  private person(ctx: Ctx, spec: S, at: { x: number; y: number; h: number }, a: Actor, holds: string | undefined, job: Job, t: number): void {
+  /** One of the cast as this shot dresses them. Kept, since styles remember what they worked out for a spec. */
+  private specOf(c: FlatCast): S | undefined {
+    const have = this.specs.get(c);
+    const def = this.look.cast[looksLike(c)];
+    if (have || !def) return have;
+    const dress = this.look.dress ?? (dressFigure as unknown as NonNullable<Look<S>["dress"]>);
+    const made = clothed(def.spec as S & object, c, (s, w) => dress(s, w) as S & object);
+    this.specs.set(c, made);
+    return made;
+  }
+
+  /** Somebody at a desk rests their hands on it; somebody in bed sleeps. */
+  private posed(shot: FlatShot, c: FlatCast, s: number): Actor {
+    const a = actAt(c.part, s);
+    return c.lies ? asleepShut(a, c.face) : shot.set.posture === "sit" ? seated(a) : a;
+  }
+
+  private person(ctx: Ctx, spec: S, at: { x: number; y: number; h: number; lies?: boolean }, a: Actor, holds: FlatProp | undefined, job: Job, t: number): void {
     const { look } = this;
     const k = at.h / PROP_UNIT;
     const air = Math.min(1, Math.max(0, -a.dy / at.h)); // the shadow stays on the floor and shrinks
     ctx.save();
     ctx.translate(at.x + a.dx, at.y);
+    if (at.lies) { ctx.translate(0, -at.h * HEAD_AT); ctx.rotate((LIE * Math.PI) / 180); ctx.translate(0, at.h * HEAD_AT); }
     ctx.save();
-    ctx.globalAlpha = 1 - air * 0.7;
+    ctx.globalAlpha = at.lies ? 0 : 1 - air * 0.7;
     ctx.fillStyle = look.shadow;
     ctx.beginPath(); ctx.ellipse(6 * k, 4 * k, 88 * k * (1 - air * 0.5), 11 * k, 0, 0, TAU); ctx.fill();
     ctx.restore();

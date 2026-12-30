@@ -1,15 +1,17 @@
 "use client";
 
-import Link from "next/link";
-import { GitBranch, Globe } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { MAX_OWN_WORDS_CHARS, nameFromSource, parseBrandSource } from "@lore/shared";
+import { createBrand } from "@/app/app/(shell)/brands/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createBrand } from "@/app/app/(shell)/brands/actions";
+import { Textarea } from "@/components/ui/textarea";
+import { DemoLoginFields, demoLoginFrom, WHY_A_LOGIN } from "./demo-login-fields";
+import { ConnectGithub, RepoPicker, type RepoChoice } from "./github-source";
 
-export type RepoChoice = { fullName: string; description: string | null; isPrivate: boolean };
+export type { RepoChoice };
 
 /** What we already know from the link the founder pasted, so they only have to check it. */
 export type Prefill = { mode: "github"; name: string; repo: string } | { mode: "website"; name: string; url: string };
@@ -31,120 +33,181 @@ const ERRORS: Record<string, string> = {
   "github-failed": "Something went wrong talking to GitHub. Try again.",
 };
 
+const BAD_ADDRESS = "That does not look like a website. Try something like yourcompany.com.";
+const APPEAR = "animate-[page-enter_220ms_ease-out_backwards]";
+
 export function NewBrandForm({ installation, repos, githubReady, initialError, prefill }: Props) {
   const router = useRouter();
-  const [mode, setMode] = useState<"website" | "github">(installation ? "github" : (prefill?.mode ?? (githubReady ? "github" : "website")));
-  const wantedRepo = prefill?.mode === "github" ? prefill.repo : null;
-  const repoFound = wantedRepo ? repos.some((r) => r.fullName.toLowerCase() === wantedRepo.toLowerCase()) : false;
-  const connectHref = wantedRepo ? `/api/github/connect?repo=${encodeURIComponent(wantedRepo)}` : "/api/github/connect";
+  const [mode, setMode] = useState<"website" | "github">(installation ? "github" : (prefill?.mode ?? "website"));
+  const [wantedRepo, setWantedRepo] = useState(prefill?.mode === "github" ? prefill.repo : null);
+  const [name, setName] = useState(prefill?.name ?? "");
+  /** Until they type a name themselves, it follows the address. */
+  const [isNameTheirs, setNameTheirs] = useState(false);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(initialError ? (ERRORS[initialError] ?? "Something went wrong.") : null);
+  const [hasLogin, setHasLogin] = useState(false);
   const [pending, start] = useTransition();
+  const mustConnect = mode === "github" && !installation;
 
-  function submit(form: FormData) {
+  const suggestName = (suggested: string) => {
+    if (!isNameTheirs) setName(suggested);
+  };
+
+  /** Checks the address as they leave the field. A GitHub link moves them to the GitHub way in. */
+  function readAddress(text: string): string | null {
+    if (!text.trim()) return null;
+    const source = parseBrandSource(text);
+    if (source?.kind === "github" && githubReady) {
+      setWantedRepo(source.repo);
+      setMode("github");
+      return null;
+    }
+    const isWebsite = source?.kind === "website";
+    setAddressError(isWebsite ? null : source ? "We cannot read GitHub yet. Use your website instead." : BAD_ADDRESS);
+    if (!isWebsite) return null;
+    suggestName(nameFromSource(source));
+    return source.url;
+  }
+
+  function submit(form: HTMLFormElement) {
     setError(null);
-    const name = String(form.get("name") ?? "");
+    const data = new FormData(form);
+    const url = mode === "website" ? readAddress(String(data.get("url") ?? "")) : null;
+    if (mode === "website" && !url) return form.querySelector<HTMLInputElement>("#url")?.focus();
+    const answers = { name, own: String(data.get("own") ?? ""), login: hasLogin ? demoLoginFrom(data) : null };
     start(async () => {
-      const r =
-        mode === "website"
-          ? await createBrand({ source_kind: "website", name, source_url: String(form.get("url") ?? "") })
-          : await createBrand({ source_kind: "github", name, installation: installation ?? "", repo: String(form.get("repo") ?? "") });
-      if (r.ok) router.push(`/app/brands/${r.brandId}/brief`);
+      const r = url
+        ? await createBrand({ source_kind: "website", source_url: url, ...answers })
+        : await createBrand({ source_kind: "github", installation: installation ?? "", repo: String(data.get("repo") ?? ""), ...answers });
+      if (r.ok) router.push(`/app/brands/${r.brandId}/brief${r.isLoginLost ? "?login=lost" : ""}`);
       else setError(r.error);
     });
   }
 
+  const alert = error ? (
+    <p role="alert" className="text-sm text-risk-caution">
+      {error}
+    </p>
+  ) : null;
+
+  const switchSource =
+    mode === "github" || githubReady ? (
+      <QuietButton onClick={() => (setError(null), setMode(mode === "github" ? "website" : "github"))}>{mode === "github" ? "Use a website instead" : "Use a GitHub repo instead"}</QuietButton>
+    ) : null;
+
+  if (mustConnect) {
+    return (
+      <div className={`space-y-5 ${APPEAR}`}>
+        <ConnectGithub wantedRepo={wantedRepo} isReady={githubReady} />
+        {alert}
+        {switchSource}
+      </div>
+    );
+  }
+
   return (
-    <form action={submit} className="space-y-6 rounded-3xl border border-border bg-canvas-card p-5 shadow-subtle sm:p-7">
-      <div role="tablist" aria-label="Where should we read about it?" className="grid grid-cols-2 gap-1 rounded-xl bg-canvas-subtle p-1 ring-1 ring-inset ring-border-subtle">
-        {(["github", "website"] as const).map((m) => {
-          const Icon = m === "github" ? GitBranch : Globe;
-          return (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => setMode(m)}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm font-medium text-ink-secondary transition-[background-color,color,box-shadow,transform] duration-150 hover:text-ink active:scale-[0.98] aria-selected:bg-canvas-card aria-selected:text-ink aria-selected:shadow-subtle"
-            >
-              <Icon className="size-4" aria-hidden />
-              {m === "website" ? "A website" : "A GitHub repo"}
-            </button>
-          );
-        })}
+    <form
+      // Before the page is ready a plain submit must not put the password in the address.
+      method="post"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit(e.currentTarget);
+      }}
+      className={`space-y-7 ${APPEAR}`}
+    >
+      <div>
+        {mode === "website" ? (
+          <div className="space-y-2">
+            <Label htmlFor="url">Your website</Label>
+            <Input
+              id="url"
+              name="url"
+              inputMode="url"
+              autoComplete="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              maxLength={500}
+              placeholder="yourcompany.com"
+              defaultValue={prefill?.mode === "website" ? prefill.url : undefined}
+              aria-invalid={addressError ? true : undefined}
+              aria-describedby={addressError ? "url-error" : undefined}
+              onChange={() => setAddressError(null)}
+              onBlur={(e) => readAddress(e.target.value)}
+            />
+            {addressError ? (
+              <p id="url-error" role="alert" className="text-sm text-risk-caution">
+                {addressError}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <RepoPicker repos={repos} wantedRepo={wantedRepo} onPick={(repo) => suggestName(repo ? nameFromSource({ kind: "github", repo }) : "")} />
+        )}
+        {switchSource}
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="name">Name</Label>
-        <Input id="name" name="name" required maxLength={80} placeholder="Kazzi Soda" defaultValue={prefill?.name} />
+        <Label htmlFor="name">Company name</Label>
+        <Input
+          id="name"
+          name="name"
+          required
+          maxLength={80}
+          autoComplete="organization"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setNameTheirs(e.target.value !== "");
+          }}
+        />
       </div>
 
-      {mode === "website" ? (
-        <div className="space-y-2">
-          <Label htmlFor="url">Website address</Label>
-          <Input id="url" name="url" type="url" required placeholder="https://kazzisoda.com" defaultValue={prefill?.mode === "website" ? prefill.url : undefined} />
-          <p className="text-sm text-ink-secondary">We read the home page and a few pages like pricing and about. Only public pages.</p>
-        </div>
-      ) : installation ? (
-        <div className="space-y-2">
-          <Label htmlFor="repo">Repository</Label>
-          <select
-            id="repo"
-            name="repo"
-            required
-            defaultValue={repoFound ? repos.find((r) => r.fullName.toLowerCase() === wantedRepo?.toLowerCase())?.fullName : ""}
-            className="h-11 w-full rounded-[10px] border border-border-strong bg-canvas-card px-3 text-[15px] text-ink shadow-subtle focus-visible:border-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/20"
-          >
-            <option value="">Pick one…</option>
-            {repos.map((r) => (
-              <option key={r.fullName} value={r.fullName}>
-                {r.fullName}
-                {r.isPrivate ? " (private)" : ""}
-              </option>
-            ))}
-          </select>
-          {wantedRepo && !repoFound ? (
-            <p className="text-sm font-semibold">
-              {wantedRepo} is not in this list yet. Give our GitHub App access to it, then come back.
-            </p>
-          ) : null}
-          <p className="text-sm text-ink-secondary">
-            We can only read: the README, the docs and the project description. Nothing is ever written to your repository.{" "}
-            <Link href={connectHref} className="font-medium text-accent hover:underline">
-              Add another repository
-            </Link>
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2 rounded-2xl border border-dashed border-border-strong bg-canvas-card/50 p-5">
-          <p className="text-sm text-ink-secondary">
-            {wantedRepo ? (
-              <>
-                To read <span className="font-mono font-semibold text-ink">{wantedRepo}</span>, install our GitHub App on it.{" "}
-              </>
-            ) : (
-              "Install our GitHub App on the repository. "
-            )}
-            It asks for read-only access to contents and metadata, nothing else. We skip files that look like keys or passwords.
-          </p>
-          {githubReady ? (
-            <Button asChild variant="outline">
-              <Link href={connectHref}>Connect GitHub</Link>
-            </Button>
-          ) : (
-            <p className="text-sm font-semibold">GitHub is not set up on this server yet. Use a website for now.</p>
-          )}
-        </div>
-      )}
-
-      {error ? (
-        <p role="alert" className="text-sm text-risk-caution">
-          {error}
+      <div className="space-y-2">
+        <Label htmlFor="own">Tell us about it in your own words</Label>
+        <p id="own-hint" className="text-sm text-ink-secondary">
+          What is it, who is it for, and what do you sell? A sentence or two is enough.
         </p>
-      ) : null}
-      <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={pending || (mode === "github" && !installation)}>
-        {pending ? "Starting…" : "Read it and write the brief"}
-      </Button>
+        <Textarea
+          id="own"
+          name="own"
+          required
+          minLength={10}
+          maxLength={MAX_OWN_WORDS_CHARS}
+          rows={4}
+          aria-describedby="own-hint"
+          placeholder="We help people make soda shop drinks at home. It’s for parents who host parties. We sell a deck of 52 recipe cards."
+        />
+      </div>
+
+      <div>
+        <QuietButton isExpanded={hasLogin} onClick={() => setHasLogin(!hasLogin)}>
+          {hasLogin ? "Go on without a demo login" : "Do customers sign in? Add a demo login (optional)"}
+        </QuietButton>
+        {hasLogin ? (
+          <div className={`mt-3 space-y-4 ${APPEAR}`}>
+            <p className="text-sm text-ink-secondary">{WHY_A_LOGIN}</p>
+            <DemoLoginFields />
+          </div>
+        ) : null}
+      </div>
+
+      <div className="space-y-3">
+        {alert}
+        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+          {pending ? "Starting…" : "Write my brief"}
+        </Button>
+        <p className="text-center text-sm text-ink-secondary">This takes a few minutes.</p>
+      </div>
     </form>
+  );
+}
+
+/** For the ways few people need: there when looked for, out of the way when not. */
+function QuietButton({ isExpanded, onClick, children }: { isExpanded?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-expanded={isExpanded} onClick={onClick} className="min-h-11 rounded-md text-left text-sm font-medium text-accent transition-opacity duration-100 hover:underline active:opacity-60">
+      {children}
+    </button>
   );
 }

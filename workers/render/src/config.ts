@@ -2,10 +2,11 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { getRenderWorkerEnv } from "@lore/shared/env";
+import { filmConfig, type FilmConfig } from "./film/paths";
 
 export type WorkerConfig = {
   workerId: string;
-  /** Jobs at the same time. Each has its own Chrome. */
+  /** Jobs at the same time. Each has its own Chrome. Two, so a film being built does not hold up everything else. */
   slots: number;
   /** Browser tabs per clip. */
   concurrency: number;
@@ -16,11 +17,12 @@ export type WorkerConfig = {
   gl: string;
   cacheDir: string;
   cacheGb: number;
+  film: FilmConfig;
 };
 
 export const USAGE = `render worker
 
-  pnpm worker [--jobs 1] [--concurrency 4] [--style-kinds 3d|2d|2d,3d] [--exit-when-idle 120]
+  pnpm worker [--jobs 2] [--concurrency 4] [--style-kinds 3d|2d|2d,3d] [--exit-when-idle 120]
               [--gl angle|swangle|angle-egl|egl] [--worker-id name] [--poll 3] [--types render,qa]
 
 Every flag can also be set with RENDER_JOBS, RENDER_CONCURRENCY, RENDER_STYLE_KINDS, RENDER_EXIT_WHEN_IDLE_S,
@@ -61,7 +63,7 @@ export function readConfig(argv: string[], env: NodeJS.ProcessEnv = process.env)
 
   return {
     workerId: values["worker-id"] ?? e.RENDER_WORKER_ID ?? `${os.hostname()}-${process.pid}`,
-    slots: Math.max(1, int(values.jobs, e.RENDER_JOBS, 1, "jobs")),
+    slots: Math.max(1, int(values.jobs, e.RENDER_JOBS, 2, "jobs")),
     concurrency: Math.max(1, int(values.concurrency, e.RENDER_CONCURRENCY, Math.max(1, Math.floor(cores / 2)), "concurrency")),
     styleKinds,
     types: list(values.types, ["render", "qa"]),
@@ -70,5 +72,6 @@ export function readConfig(argv: string[], env: NodeJS.ProcessEnv = process.env)
     gl: values.gl ?? e.RENDER_GL ?? "angle",
     cacheDir: e.RENDER_CACHE_DIR ?? path.join(os.tmpdir(), "lore-render-cache"),
     cacheGb: e.RENDER_CACHE_GB ?? 20,
+    film: filmConfig(e),
   };
 }

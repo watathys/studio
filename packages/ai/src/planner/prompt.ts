@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { aimSeconds, hookLettersOf, hookPart, PACE_RULES, paceOf, type StyleCatalog } from "@lore/shared";
+import { aimSeconds, hookLettersOf, hookPart, PACE_RULES, paceFor, type StyleCatalog, type World } from "@lore/shared";
 import { cachedBlock } from "../clients/anthropic";
-import { PLANNER_RULES } from "./rules";
+import { PLANNER_RULES, paceText } from "./rules";
 import { partEnd } from "./normalize";
 import type { PlanProject, TimedWord } from "./types";
 
@@ -14,13 +14,32 @@ export function catalogText(catalog: StyleCatalog): string {
     .join("\n\n");
 }
 
-/** System blocks, all cached: the rules, then the style pack's catalog, then its guide. */
-export function systemBlocks(project: Pick<PlanProject, "pack" | "styleSlug">): Anthropic.TextBlockParam[] {
+/** What was drawn for this video, and that it comes first. */
+export function worldText(world: World): string {
+  const lines = (of: readonly { id: string; description: string }[]) => of.map((e) => `- ${e.id}: ${e.description}`).join("\n");
+  const about = world.places.map((p) => `- ${p.id}: ${p.description} (${{ stand: "people stand in it", sit: "people sit at the desk", behind: "people stand behind the counter", lie: "the first person lies in the bed" }[p.people]}${p.board ? "" : "; no board, so no sign here"})`).join("\n");
+  return `# Drawn for this video
+These places, objects and people were designed for this script. They are part of the catalog: use their ids like any other. Use them FIRST. A place from the style's own catalog is only for a line that really happens in such a place and has none here; never fall back on a general room.
+
+### sets
+${about}
+
+### props
+${lines(world.objects) || "(none)"}
+
+### characters
+${lines(world.people) || "(none)"}`;
+}
+
+/** System blocks: the rules, the style pack's catalog and its guide, all cached, then the pace and what was drawn for this video. */
+export function systemBlocks(project: Pick<PlanProject, "pack" | "styleSlug" | "world" | "pace" | "camera">): Anthropic.TextBlockParam[] {
   const guide = project.pack.guideMd.trim().slice(0, MAX_GUIDE_CHARS);
   return [
-    cachedBlock(PLANNER_RULES[paceOf(project.styleSlug)]),
+    cachedBlock(PLANNER_RULES[paceFor(project.styleSlug, project.pace)]),
     cachedBlock(`# Catalog for style "${project.styleSlug}"\nUse only these ids.\n\n${catalogText(project.pack.catalog)}`),
     ...(guide ? [cachedBlock(`# Style guide for "${project.styleSlug}"\n\n${guide}`)] : []),
+    ...(project.pace ? [{ type: "text" as const, text: paceText(paceFor(project.styleSlug, project.pace), project.camera) }] : []),
+    ...(project.world ? [{ type: "text" as const, text: worldText(project.world) }] : []),
   ];
 }
 
@@ -45,7 +64,7 @@ export function timingText(words: TimedWord[]): string {
 /** The user message: the job, the lines, every word's start time and what each part must add up to. */
 export function planPrompt(project: PlanProject): string {
   const bodyEnd = partEnd(project, "body");
-  const pace = paceOf(project.styleSlug);
+  const pace = paceFor(project.styleSlug, project.pace);
   const aim = Math.max(1, Math.round(bodyEnd / aimSeconds(pace)));
   const [fewest, most] = PACE_RULES[pace].hookShots;
   const letters = hookLettersOf(project);
@@ -73,7 +92,7 @@ export function planPrompt(project: PlanProject): string {
     "Each word with its start time in seconds:",
     timingText(project.words.body),
     "",
-    `## Hooks (each plays before the body; plan each as ${fewest}-${most} ${pace === "calm" ? "unhurried shots" : "quick cuts"} in one world)`,
+    `## Hooks (each plays before the body; plan each as ${fewest}-${most} ${pace === "lively" ? "quick cuts" : "unhurried shots"} in one world)`,
     hooks.join("\n\n"),
     "",
     `Plan the shots for ${letters.length === 1 ? "hook_A" : `hook_A to hook_${letters.at(-1)}`} and the body now.`,

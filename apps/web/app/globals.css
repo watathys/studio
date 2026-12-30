@@ -103,6 +103,9 @@
   color-scheme: dark;
 }
 
+/* `dark:` follows the theme picked in the app (`.dark`), not the computer's setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   /* Canonical tokens -> Tailwind utilities (bg-canvas, text-ink, …) */
   --color-canvas: var(--canvas);

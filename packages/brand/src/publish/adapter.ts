@@ -1,8 +1,11 @@
+import type { Platform, PostOptions } from "@lore/shared";
+
 /** The account a video is posted to, with the token to act as it. The token never leaves server code. */
 export type PublishAccount = {
   /** Our `social_accounts.id`. */
   id: string;
-  /** The platform's id for the account (the Instagram professional account id). */
+  platform: Platform;
+  /** The platform's id for the account. */
   externalId: string;
   handle: string;
   accessToken: string;
@@ -10,15 +13,21 @@ export type PublishAccount = {
 
 export type PublishRequest = {
   account: PublishAccount;
-  /** A public (signed) link the platform downloads the video from. */
+  /** A public (signed) link to the video. The platform downloads it from there, or we send it the bytes. */
   videoUrl: string;
+  title: string;
+  /** The words under the post. Empty for videos made since captions were dropped. */
   caption: string;
   /** Post as a trial reel: shown to people who do not follow the account yet. */
   trial: boolean;
+  /** What the founder decided for this post. */
+  options: PostOptions;
   /** The same key for every attempt at the same post. */
   idempotencyKey: string;
   /** What a failed attempt gave back; continues that attempt instead of starting a second post. */
   resumeToken?: string;
+  /** Remembers how far this attempt is, so a run that dies in the middle is carried on and not started over. */
+  saveProgress?: (resumeToken: string) => Promise<void>;
 };
 
 export type PublishResult = { externalId: string; permalink?: string };
@@ -51,7 +60,7 @@ export class PublishError extends Error {
   }
 }
 
-/** Everything the app needs from a social platform. Instagram is the only real one; a second is one more class. */
+/** Everything the app needs from a social platform. */
 export interface PublishAdapter {
   readonly name: string;
   publish(req: PublishRequest): Promise<PublishResult>;

@@ -1,6 +1,10 @@
 // The one take: a long lens over a model landscape. It looks down so steeply that the sky never shows, is always on the
 // move, and swings from place to place. Speeds are measured on the reference (REFERENCE.md). Pure functions.
+import type { Pace } from "@lore/shared";
 import { clamp, lerp } from "../flat/geom";
+
+/** The reference is peaceful, and so is 1. A steady film travels further in a second and swings over sooner. */
+export const TEMPO: Readonly<Record<Pace, { move: number; glide: number }>> = { calm: { move: 1, glide: 1 }, steady: { move: 1.4, glide: 0.72 }, lively: { move: 1.4, glide: 0.72 } };
 
 export const FOV = 30;
 const TAN = Math.tan((FOV * Math.PI) / 360);
@@ -30,9 +34,9 @@ const MOVES: Readonly<Record<string, Move>> = {
 };
 export const MOVE_IDS: readonly string[] = Object.keys(MOVES);
 
-export function drift(move: string, v: View, s: number, dur: number, intensity: number, side: 1 | -1, /** 1 over open land, less where people must stay in the picture */ roam = 1): View {
+export function drift(move: string, v: View, s: number, dur: number, intensity: number, side: 1 | -1, /** 1 over open land, less where people must stay in the picture */ roam = 1, quick = 1): View {
   const m = (MOVES[move] ?? MOVES.push!)(s, dur);
-  const k = 0.75 + 0.5 * intensity;
+  const k = (0.75 + 0.5 * intensity) * quick;
   const along = clamp(m.x ?? 0, -0.11, 0.11) * v.span * k * side * roam;
   return {
     x: v.x + along * Math.cos(v.yaw), y: v.y + (m.y ?? 0) * v.span * k, z: v.z - along * Math.sin(v.yaw) + (m.z ?? 0) * v.span * k,
@@ -41,7 +45,7 @@ export function drift(move: string, v: View, s: number, dur: number, intensity: 
 }
 
 /** Seconds the swing into a shot takes: it must have landed before the shot is over. */
-export const glideTime = (dur: number, stays: boolean): number => Math.min(stays ? 1.15 : 1.7, dur * (stays ? 0.55 : 0.64));
+export const glideTime = (dur: number, stays: boolean, quick = 1): number => Math.min((stays ? 1.15 : 1.7) * quick, dur * (stays ? 0.55 : 0.64));
 
 /** From one view to the next: eased at both ends, and on a long way it draws back, so that the land goes by more slowly and the next place is seen coming. */
 export function mixView(a: View, b: View, u: number, stays: boolean): View {

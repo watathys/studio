@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HookLetterSchema, Id, JsonValue, Timestamp } from "./db/common";
+import { FilmWorkSchema } from "../film";
 import { HEIGHT, WIDTH } from "./shotlist/shotlist";
 
 // ------------------------------------------------------------ resolutions --
@@ -47,8 +48,10 @@ const Video = <K extends "draft" | "final">(kind: K, resolution: Resolution) =>
     kind: z.literal(kind),
     ...Common,
     resolution: ResolutionSchema.default(resolution),
-    /** One `renders` row per hook variant. */
+    /** One `renders` row per hook variant. Empty for a film that is still to be built: its row is made with its version. */
     renders: z.partialRecord(HookLetterSchema, Id),
+    /** Set for a film: the builder does the work, not the shot renderer. */
+    film: FilmWorkSchema.optional(),
   });
 
 /** `jobs.payload` of a `render` job. */
@@ -88,6 +91,8 @@ export const RenderJobResultSchema = z.object({
   cached: z.number().int().nonnegative(),
   /** True when the mix (voice + music + sound effects) was missing and the video is silent. */
   silent: z.boolean().default(false),
+  /** What the film builder's own check still found, in place of a `qa` job. */
+  flags: z.array(z.object({ check: z.string(), message: z.string() })).optional(),
 });
 export type RenderJobResult = z.infer<typeof RenderJobResultSchema>;
 

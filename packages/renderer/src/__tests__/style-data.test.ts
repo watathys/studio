@@ -3,7 +3,7 @@ import { FIRST_PARTY_STYLE_DATA, offeredStyles } from "../style-data";
 
 describe("FIRST_PARTY_STYLE_DATA", () => {
   it("has a plannable catalog and a guide for every style the renderer can draw", () => {
-    expect(FIRST_PARTY_STYLE_DATA.map((s) => s.slug)).toEqual(["style-short", "mid-century", "impasto", "existential", "rubber-hose", "paper-pop-up", "stick-figure", "retro-anime", "watercolor", "woodblock", "lantern-pro"]);
+    expect(FIRST_PARTY_STYLE_DATA.map((s) => s.slug)).toEqual(["style-short", "mid-century", "impasto", "existential", "rubber-hose", "paper-pop-up", "stick-figure", "retro-anime", "watercolor", "woodblock", "folk-art", "light-painting", "paper-cutout", "lantern-pro"]);
     for (const s of FIRST_PARTY_STYLE_DATA) {
       expect(s.catalog.sets.length, s.slug).toBeGreaterThanOrEqual(2);
       expect(s.catalog.characters.length, s.slug).toBeGreaterThanOrEqual(1);

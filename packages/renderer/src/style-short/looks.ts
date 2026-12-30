@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Grade } from './engine/core';
 import { MOON_DIR, ORIGIN, type Place } from './places/podium';
 import type { Light } from './plan';
+import type { PlaceId, SetDef } from './sets';
 
 export type EnvKind = 'night' | 'warm' | 'morning' | 'day';
 export interface SkyLook { top: string; horizon: string; bottom: string; clouds: number; cloudCol: string; stars: number; moon: number; bands: number }
@@ -28,7 +29,7 @@ export interface Look {
   /** multiplied onto the grade (exposure, gamma, lift, contrast, sat): the night TRIM was measured on night renders */
   trim: Partial<Grade>;
 }
-const sh = (p: Place, x: number, z: number, half: number): [number, number, number] => [ORIGIN[p].x + x, ORIGIN[p].z + z, half];
+const sh = (p: PlaceId, x: number, z: number, half: number): [number, number, number] => [ORIGIN[p].x + x, ORIGIN[p].z + z, half];
 const NIGHT_SKY: SkyLook = { top: '#16297e', horizon: '#4f63c4', bottom: '#3a4a9e', clouds: 0.3, cloudCol: '#3a4aa0', stars: 1, moon: 1, bands: 0.45 };
 
 const EXT: Look = {
@@ -116,9 +117,9 @@ const GOLD_SKY: SkyLook = { top: '#3a5aa8', horizon: '#ffb070', bottom: '#e8a070
 const DUSK_SKY: SkyLook = { top: '#22348e', horizon: '#8a7ad0', bottom: '#4a5aae', clouds: 0.35, cloudCol: '#6a5aa8', stars: 0.4, moon: 0.6, bands: 0.3 };
 const NO_TRIM: Partial<Grade> = { exposure: 1, gamma: 1, lift: 1, contrast: 1, sat: 1 };
 
-const NIGHT_OF: Record<Place, Look> = { tire: TIRE, street: STREET, attic: ATTIC, apt: APT, office: OFFICE, vc: VC, stage: STAGE, hq: HQ };
+const NIGHT_OF: Record<PlaceId, Look> = { tire: TIRE, street: STREET, attic: ATTIC, apt: APT, office: OFFICE, vc: VC, stage: STAGE, hq: HQ };
 /** rooms whose windows let the day in (the stage and the lobby keep their own lamps) */
-const DAYLIT: Partial<Record<Place, boolean>> = { tire: true, attic: true, apt: true, office: true, vc: true };
+const DAYLIT: Partial<Record<string, boolean>> = { tire: true, attic: true, apt: true, office: true, vc: true };
 
 function dusk(n: Look): Look {
   return n.place === 'street'
@@ -157,8 +158,16 @@ function day(n: Look): Look {
   };
 }
 
+/** A place drawn for this video, lit like the kit's street or its office, with the window light of its attic. */
+export function lookForSet(set: SetDef, light: Light): Look {
+  if (!set.made) return lookFor(set.place as PlaceId, light);
+  const look = lookFor(set.indoor ? 'office' : 'street', light);
+  return { ...look, place: set.place, shadow: [set.at, 0, set.indoor ? 6 : 14], ...(set.indoor ? { keyDir: ROOM_KEY } : {}) };
+}
+const ROOM_KEY = new THREE.Vector3(-0.4, 0.62, 0.68).normalize();
+
 /** A place in a light. */
-export function lookFor(place: Place, light: Light): Look {
+export function lookFor(place: PlaceId, light: Light): Look {
   const n = NIGHT_OF[place];
   return light === 'night' ? n : light === 'dusk' ? dusk(n) : light === 'golden' ? golden(n) : day(n);
 }

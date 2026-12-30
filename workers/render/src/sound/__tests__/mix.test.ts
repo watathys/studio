@@ -6,7 +6,7 @@ import { timeStretch } from "../../voice/audio/ffmpeg";
 import { duckEnvelope, speechSpans } from "../duck";
 import { dbToGain, gainToDb, loudestLufs, measureLufs } from "../loudness";
 import { buildMusicBed } from "../music-bed";
-import { SAMPLES_PER_FRAME, mixAll, mixVariant, voiceGainDb, variantFrames, type MixInput, type VoiceParts } from "../mix";
+import { SAMPLES_PER_FRAME, mixAll, mixVariant, silentVoice, voiceGainDb, variantFrames, type MixInput, type VoiceParts } from "../mix";
 
 const SR = 48_000;
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
@@ -378,4 +378,13 @@ describe("a video with three hooks", () => {
 
 describe("gain helpers", () => {
   it("round trip", () => expect(gainToDb(dbToGain(-7.5))).toBeCloseTo(-7.5, 6));
+});
+
+describe("a video in which nobody speaks", () => {
+  it("has a silent part for its opening and its body, as long as its picture", () => {
+    const list = withHookCount(validShotList(), 1);
+    const quiet = silentVoice(list);
+    expect(quiet.body.every((x) => x === 0)).toBe(true);
+    expect(variantFrames(list, "A", quiet.body)).toBeGreaterThan(list.bodyStart);
+  });
 });

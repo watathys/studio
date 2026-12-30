@@ -2,23 +2,31 @@
 
 import { revalidatePath } from "next/cache";
 import { installationToken, listInstallationRepos, SourceError } from "@lore/brand";
-import { GithubRepoSchema, IdSchema, NewBrandSchema } from "@lore/shared";
+import { DemoLoginSchema, GithubRepoSchema, IdSchema, NewBrandSchema, OwnWordsSchema, type DemoLogin } from "@lore/shared";
 import { getGithubAppEnv } from "@lore/shared/env";
 import { failResult as fail, UserError, type ActionResult } from "@/lib/action-helpers";
 import { authedUser, workspaceIdFor } from "@/lib/brands/context";
 import { enqueueBrandJob } from "@/lib/brands/jobs";
+import { saveLogin } from "@/lib/brands/logins";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const MAX_BRANDS_PER_WORKSPACE = 10;
 
-type Input = { source_kind: "website"; name: string; source_url: string } | { source_kind: "github"; name: string; installation: string; repo: string };
+type Source = { source_kind: "website"; name: string; source_url: string } | { source_kind: "github"; name: string; installation: string; repo: string };
+/** `own`: the founder's own description of the company. `login`: a demo login, if they gave one. */
+type Input = Source & { own: string; login: DemoLogin | null };
 
 /**
  * Makes a brand from a website address or a GitHub repository, then starts reading it to write the Brand Brief.
+ * A demo login is handed to Atonom first, so the first brief is written with what is behind the sign-in.
  * A repository is only accepted if the GitHub App installation (one this workspace connected) can really read it.
  */
-export async function createBrand(input: Input): Promise<ActionResult<{ brandId: string }>> {
+export async function createBrand(input: Input): Promise<ActionResult<{ brandId: string; isLoginLost: boolean }>> {
   try {
+    const own = OwnWordsSchema.safeParse(input.own);
+    if (!own.success) throw new UserError(own.error.issues[0]?.message ?? "Tell us about your company.");
+    const login = input.login ? DemoLoginSchema.safeParse(input.login) : null;
+    if (login && !login.success) throw new UserError(login.error.issues[0]?.message ?? "Check the demo login.");
     const { supabase, user } = await authedUser();
     const workspaceId = await workspaceIdFor(supabase, user.id);
 
@@ -60,14 +68,25 @@ export async function createBrand(input: Input): Promise<ActionResult<{ brandId:
     const created = await admin.from("brands").insert({ ...row, workspace_id: workspaceId, created_by: user.id }).select("id").single();
     if (created.error || !created.data) throw new Error(`create brand failed: ${created.error?.message}`);
 
+    let isLoginLost = false;
+    if (login) {
+      try {
+        await saveLogin({ id: created.data.id, name: row.name }, login.data);
+      } catch (e) {
+        // The brief can do without it; the founder is told on the next page and can give it again there.
+        isLoginLost = true;
+        console.error("[brands] brand made but the demo login was not saved:", e instanceof Error ? e.message : e);
+      }
+    }
+
     try {
-      await enqueueBrandJob(created.data.id, "brief", {}, user.id);
+      await enqueueBrandJob(created.data.id, "brief", { own_words: own.data }, user.id);
     } catch (e) {
       // The brand exists; the brief page has a button to try reading again.
       console.error("[brands] brand made but the brief could not be started:", e);
     }
     revalidatePath("/app/brands");
-    return { ok: true, brandId: created.data.id };
+    return { ok: true, brandId: created.data.id, isLoginLost };
   } catch (e) {
     return fail(e);
   }

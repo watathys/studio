@@ -20,7 +20,12 @@ for (const [publicName, sharedName] of [
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@lore/shared", "@lore/ai", "@lore/renderer"],
+  // Next prints what a form sent, and one form takes the password of a demo login.
+  logging: { serverFunctions: false },
   turbopack: { root: repoRoot },
+  // A tab opened again within half a minute shows at once. Saving something, and every live update of a brand
+  // (router.refresh in BrandLive), throws these copies away, so they never hide a change.
+  experimental: { staleTimes: { dynamic: 30 } },
   // The URL and anon key are public by design (RLS protects data). Expose them
   // to the browser from the same SUPABASE_* variables the server uses, so there
   // is one source of truth. The service role key is never listed here.

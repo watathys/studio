@@ -1,5 +1,6 @@
 import "server-only";
 import { GenerationError } from "@lore/ai";
+import { BrandError } from "@lore/brand";
 import { IdSchema } from "@lore/shared";
 import { loadProject } from "@/lib/script/data";
 import { createClient } from "@/lib/supabase/server";
@@ -14,6 +15,11 @@ export class UserError extends Error {
 /** Turns anything thrown in a server action into a result the UI can show. Details stay in the server log. */
 export function failResult(error: unknown): { ok: false; error: string } {
   if (error instanceof UserError) return { ok: false, error: error.message };
+  if (error instanceof BrandError) {
+    // Its message is written for the founder. A cause means something of ours broke too.
+    if (error.cause) console.error("[action] failed:", error.cause);
+    return { ok: false, error: error.message };
+  }
   if (error instanceof GenerationError) {
     console.error("[action] generation failed:", error.message);
     return { ok: false, error: "The model could not produce a valid result. Try again." };

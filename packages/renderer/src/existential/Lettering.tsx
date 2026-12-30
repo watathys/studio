@@ -1,50 +1,40 @@
-// Existential's words, ported from Thys's template (Titles.tsx, Captions.tsx): titles whose letters slam in one by one,
-// glowing signs, and karaoke captions with the spoken word in gold.
+// Existential's words, ported from Thys's template (Titles.tsx, Captions.tsx): titles and signs that glow up
+// slowly, and karaoke captions with the spoken word in gold.
 import React, { useMemo } from "react";
-import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { ROUND } from "../flat/fonts";
+import { clamp, easeInOut } from "../flat/geom";
 import { fitText } from "../flat/text";
 import type { Board } from "../flat/sets";
 import { C, CAPTION, glow, TITLE } from "./theme";
 
 export interface Word { w: string; s: number; e: number }
-const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
-const ease = Easing.bezier(0.33, 0, 0.2, 1);
 
-/** The width of a line of Fredoka capitals at 1 px, near enough to fit it without measuring. */
-export const capsWidth = (s: string): number => [...s].reduce((n, ch) => n + (ch === " " ? 0.28 : /[MW]/.test(ch) ? 0.88 : /[I1.,'!:]/.test(ch) ? 0.36 : 0.67), 0);
+/** How lit the `n`th line is in a peaceful film, `f` frames in: line after line, slowly, like a lamp being turned up. */
+const FADE = { frames: 20, stagger: 10 } as const;
+const fadeUp = (f: number, n: number): number => easeInOut(clamp((f - n * FADE.stagger) / FADE.frames));
 
-export function SlamTitle({ text, since }: { text: string; since: number }) {
+/** A title in a peaceful film: the same glowing words, turned up slowly. */
+export function FadeTitle({ text, since }: { text: string; since: number }) {
   const { size, lines } = fitText(text.toUpperCase(), 960, TITLE.size * 2.3, capsWidth, 1.12, TITLE.size);
-  const before = lines.map((_, i) => lines.slice(0, i).join("").length);
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      {lines.map((line, n) => (
-        <div key={n} style={{ position: "absolute", left: 0, right: 0, top: TITLE.y + n * size * 1.12 - size * 0.55, display: "flex", justifyContent: "center", fontFamily: ROUND, fontWeight: 600, fontSize: size, lineHeight: 1, letterSpacing: "0.02em", color: C.gold, textShadow: glow(C.gold), whiteSpace: "pre" }}>
-          {[...line].map((ch, i) => {
-            const t = since - (before[n]! + i) * TITLE.stagger;
-            const s = TITLE.slam;
-            const at = (v: readonly number[]) => interpolate(t, [...s.f], [...v], { ...clamp, easing: ease });
-            return <span key={i} style={{ display: "inline-block", opacity: t < 0 ? 0 : at(s.opacity), transform: `scale(${at(s.scale)})`, transformOrigin: "50% 60%", filter: `blur(${Math.max(0.6, at(s.blur))}px)` }}>{ch}</span>;
-          })}
-        </div>
-      ))}
+      {lines.map((line, n) => <div key={n} style={{ position: "absolute", left: 0, right: 0, top: TITLE.y + n * size * 1.12 - size * 0.55, textAlign: "center", fontFamily: ROUND, fontWeight: 600, fontSize: size, lineHeight: 1, letterSpacing: "0.02em", color: C.gold, textShadow: glow(C.gold), whiteSpace: "pre", opacity: fadeUp(since, n) }}>{line}</div>)}
     </AbsoluteFill>
   );
 }
 
-/** A tube catching: on, nearly off, on. */
-const flicker = (f: number): number => interpolate(f, [0, 2, 4, 6], [0, 1, 0.25, 1], clamp);
+/** The width of a line of Fredoka capitals at 1 px, near enough to fit it without measuring. */
+export const capsWidth = (s: string): number => [...s].reduce((n, ch) => n + (ch === " " ? 0.28 : /[MW]/.test(ch) ? 0.88 : /[I1.,'!:]/.test(ch) ? 0.36 : 0.67), 0);
 
-/** Glowing words in the place itself, letter after letter; part of the SVG stage. */
+/** Glowing words in the place itself, line after line; part of the SVG stage. */
 export function GlowSign({ words, board: b, since, color, framed }: { words: string; board: Board; since: number; color: string; framed: boolean }) {
   const { size, lines } = fitText(words.toUpperCase(), b.w * (framed ? 0.84 : 1), b.h * (framed ? 0.76 : 1), capsWidth, 1.14, 150);
-  const before = lines.map((_, i) => lines.slice(0, i).join("").length);
   return (
     <g style={{ textShadow: glow(color) }} fontFamily={ROUND} fontWeight={600} fontSize={size} fill={color} textAnchor="middle" dominantBaseline="central">
       {lines.map((line, n) => (
-        <text key={n} x={b.x + b.w / 2} y={b.y + b.h / 2 + (n - (lines.length - 1) / 2) * size * 1.14}>
-          {[...line].map((ch, i) => <tspan key={i} opacity={flicker(since - (before[n]! + i) * 0.7)}>{ch}</tspan>)}
+        <text key={n} x={b.x + b.w / 2} y={b.y + b.h / 2 + (n - (lines.length - 1) / 2) * size * 1.14} opacity={fadeUp(since, n)}>
+          {line}
         </text>
       ))}
     </g>

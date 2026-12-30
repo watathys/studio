@@ -1,5 +1,7 @@
 import type { ShotList } from "../schemas/shotlist/shotlist";
 import type { StyleCatalog } from "../schemas/stylepack";
+import { paceOfList } from "../pace";
+import { withWorld } from "../world";
 import { checkCaptions } from "./captions";
 import { checkCraft } from "./craft";
 import { groupByPart } from "./helpers";
@@ -13,7 +15,7 @@ export type { ShotListError, ShotListRule } from "./types";
 export { MAX_SHOT_SECONDS } from "./timing";
 export { MAX_CLOSE_PERCENT } from "./sequence";
 export * from "./pacing";
-export { MAX_CAST, MAX_NORMAL_INTENSITY, MAX_BIG_MOMENTS, density, MIN_DENSITY } from "./craft";
+export { MAX_CAST, MAX_NORMAL_INTENSITY, MAX_BIG_MOMENTS, density } from "./craft";
 
 /**
  * Checks a structurally valid ShotList (it already passed ShotListSchema)
@@ -22,12 +24,13 @@ export { MAX_CAST, MAX_NORMAL_INTENSITY, MAX_BIG_MOMENTS, density, MIN_DENSITY }
  */
 export function validateShotList(list: ShotList, pack: { catalog: StyleCatalog }): ShotListError[] {
   const parts = groupByPart(list.shots);
+  const catalog = withWorld(pack.catalog, list.world);
   return [
-    ...checkIds(list.shots, pack.catalog),
+    ...checkIds(list.shots, catalog),
     ...checkTiming(list, parts),
     ...checkSequence(list.shots, parts),
     ...checkPacing(list, parts),
-    ...checkCraft(list.shots, parts, pack.catalog),
+    ...checkCraft(list.shots, parts, catalog, paceOfList(list)),
     ...checkCaptions(list.captions),
   ];
 }

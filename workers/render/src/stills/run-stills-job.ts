@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { STILLS_MANIFEST, stillsFolder, ShotListSchema, type ShotList, type StillsManifest } from "@lore/shared";
+import { footagePaths } from "../render/footage";
 import { planSheets, stillTargets, type StillTarget } from "./plan-stills";
 import { renderStillFiles } from "./render-stills";
 import { buildContactSheet } from "./sheets";
@@ -13,6 +14,8 @@ export interface StillsStore {
   /** Takes the oldest queued `still` render (marks it running), or returns null when there is none. */
   claimNext(): Promise<ClaimedStills | null>;
   loadShotList(projectId: string, version: number): Promise<unknown>;
+  /** An address to read each clip of a website from. */
+  signFootage(paths: string[]): Promise<Record<string, string>>;
   upload(path: string, body: Buffer | string, contentType: string): Promise<void>;
   setProgress(renderId: string, percent: number): Promise<void>;
   finish(renderId: string, outcome: { status: "succeeded"; path: string } | { status: "failed"; error: string }): Promise<void>;
@@ -21,7 +24,7 @@ export interface StillsStore {
 export type StillsJobDeps = {
   store: StillsStore;
   /** Renders the targets to jpg files. Default: Remotion. */
-  render?: (list: ShotList, targets: StillTarget[], dir: string, onProgress: (p: number) => void) => Promise<Map<string, string>>;
+  render?: (list: ShotList, targets: StillTarget[], dir: string, onProgress: (p: number) => void, footageUrls?: Record<string, string>) => Promise<Map<string, string>>;
 };
 
 /**
@@ -43,6 +46,7 @@ export async function runStillsJob(claimed: ClaimedStills, deps: StillsJobDeps):
   try {
     const list = ShotListSchema.parse(await store.loadShotList(claimed.projectId, claimed.version));
     const targets = stillTargets(list);
+    const footageUrls = await store.signFootage(footagePaths(list));
     let last = -1;
     const files = await (deps.render ?? renderStillFiles)(list, targets, dir, (p) => {
       // Progress is a nicety: report every ~10 %, never fail the job over it.
@@ -50,7 +54,7 @@ export async function runStillsJob(claimed: ClaimedStills, deps: StillsJobDeps):
         last = p;
         void store.setProgress(claimed.renderId, Math.min(95, p)).catch(() => undefined);
       }
-    });
+    }, footageUrls);
 
     const pages = planSheets(targets);
     const manifest: StillsManifest = { pages };

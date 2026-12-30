@@ -1,6 +1,7 @@
 import type { ChangeItem, HookLetter, Hook, NoteClass, Part, ReviseJobPayload, ReviseJobResult, ScriptLine, ShotList, StyleCatalog, WhatChanged } from "@lore/shared";
 import type { ModelClient } from "../clients/anthropic";
 import type { ImageInput, TimedWord } from "../planner/types";
+import type { AdEditTools } from "../spec-ad/edit-ad";
 
 /** One open note the user wrote on the review page. */
 export type ReviseNote = {
@@ -18,6 +19,9 @@ export type ReviseNote = {
   frame: number;
   x: number;
   y: number;
+  /** Size of the circle the user drew around that point, as parts of the frame. Null for a plain pin. */
+  w: number | null;
+  h: number | null;
   /** The character or prop under the pin (a catalog id), if any. */
   object: string | null;
 };
@@ -70,11 +74,13 @@ export interface ReviseVoice {
 export type ReviseDeps = {
   client?: ModelClient;
   /**
-   * The frame of the draft the note was written on, as an image. With `pin` the note's point is drawn on it.
-   * Returns null when it cannot be made (the model then works from the text alone).
+   * The frame of the draft the note was written on, as an image, with a red box around what the user circled.
+   * Null when it cannot be made (the model then works from the text alone).
    */
-  stillAt?: (note: ReviseNote, frame: number, pin: boolean) => Promise<ImageInput | null>;
+  stillAt?: (note: ReviseNote) => Promise<ImageInput | null>;
   voice?: ReviseVoice;
+  /** Checks a spec ad and lays it on its music again. Needed for a spec ad; the renderer knows how. */
+  adTools?: AdEditTools;
   /** What it is doing now, for the page ("Speaking line 4"). */
   onProgress?: (label: string) => void | Promise<void>;
 };
@@ -89,6 +95,8 @@ export type ReviseResult = {
   summary: string;
   /** Parts whose voice was said again (hand these to `voice.commit`). */
   respoken: Part[];
+  /** What the music or the effects should be instead, for the sound step. */
+  soundRequest: string | null;
 };
 
 /** The outcome of one stage (script, timing, shots, global): a new list, or nothing. */
@@ -98,7 +106,11 @@ export type StageResult = {
   applied: string[];
   skipped: { note_id: string; reason: string }[];
   respoken: Part[];
+  soundRequest?: string;
 };
+
+/** Which shots of a new version have to be drawn again. Worked out by the renderer, which owns the clip cache. */
+export type RedrawCount = (before: ShotList, after: ShotList) => WhatChanged["render"];
 
 export type Classified = Map<string, NoteClass>;
 

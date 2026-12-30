@@ -30,11 +30,9 @@ const SUPABASE_STUB = `
   create table storage.buckets (id text primary key, name text not null, public boolean not null default false, file_size_limit bigint, allowed_mime_types text[]);
 `;
 
-export async function createDb() {
-  const db = new PGlite();
-  await db.exec(SUPABASE_STUB);
+async function runMigrations(db: PGlite, wanted: (file: string) => boolean) {
   const files = readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => f.endsWith(".sql") && wanted(f))
     .sort();
   for (const file of files) {
     try {
@@ -43,7 +41,21 @@ export async function createDb() {
       throw new Error(`Migration ${file} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+}
+
+export async function createDb() {
+  const db = new PGlite();
+  await db.exec(SUPABASE_STUB);
+  await runMigrations(db, () => true);
   return db;
+}
+
+/** The database as it was just before migration `file`, and a way to run that file, to test what it does to old rows. */
+export async function createDbBefore(file: string) {
+  const db = new PGlite();
+  await db.exec(SUPABASE_STUB);
+  await runMigrations(db, (f) => f < file);
+  return { db, migrate: () => runMigrations(db, (f) => f === file) };
 }
 
 export type Db = Awaited<ReturnType<typeof createDb>>;

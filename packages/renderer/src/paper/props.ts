@@ -1,6 +1,7 @@
 // What can be held or stood on the ground in paper pop-up: the shared props, and this style's own. A thing that is in
 // one shot and gone from the next in the same place folds away in front of us; a new one pops up. Pure data.
 import { PROPS as SHARED } from "../flat/props";
+import type { MadeObject } from "../made/stage";
 
 export interface PaperProp {
   id: string; description: string; kind: "held" | "placed";
@@ -8,6 +9,8 @@ export interface PaperProp {
   size: readonly [number, number];
   /** how it comes and goes: grows from its base, storey by storey, hinges like a fence, or turns in like a card */
   rise: "grow" | "stack" | "wave" | "turn";
+  /** drawn for this video (made/stage.ts) */
+  made?: MadeObject;
 }
 const PX = 1.7 / 560; // the shared props are drawn for a person of 560 pixels
 const own = (id: string, size: [number, number], rise: PaperProp["rise"], description: string): PaperProp => ({ id, description, kind: "placed", size, rise });

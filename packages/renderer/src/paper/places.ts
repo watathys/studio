@@ -1,6 +1,8 @@
 // The places of paper pop-up as the planner and the camera need them: where people stand, where the sign is, how far
 // back the lens has to be. Metres; x right, y up, z towards us. The drawing is in stage/rooms.ts. Pure data.
 
+import type { MadePlace } from "../made/stage";
+
 export type V3 = readonly [number, number, number];
 export interface BoardSpec { /** the middle of the board */ at: V3; w: number; h: number; /** leans back, radians */ lean: number }
 export interface Place {
@@ -17,6 +19,8 @@ export interface Place {
   path?: { x: number; turn: number; w: number };
   /** where its lamp burns when it is dark */
   lamp?: V3;
+  /** drawn for this video (made/stage.ts) */
+  made?: MadePlace;
 }
 
 const board = (at: V3, w: number, h: number, lean = 0.22): BoardSpec => ({ at, w, h, lean });

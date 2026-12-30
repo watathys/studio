@@ -19,7 +19,7 @@ export default async function LoginPage({
         Lore Studio
       </Link>
       <h1 className="type-display text-5xl text-navy-950">Log in</h1>
-      <p className="mb-8 mt-3 text-ink-secondary">Your brands, briefs and video queue are waiting.</p>
+      <p className="mb-8 mt-3 text-ink-secondary">Your brands, ideas and videos are waiting.</p>
       <LoginForm
         next={safeRedirectPath(next)}
         initialError={error ? "That sign-in link didn’t work. Try again." : undefined}

@@ -20,3 +20,11 @@ export function scriptFromText(text: string, original: readonly ScriptLine[]): S
       return source_url ? { line, source_url } : { line };
     });
 }
+
+/** Puts other words in the place of one line. The rest of the text stays exactly as it is. */
+export function swapLine(text: string, from: string, to: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((l) => (l.trim() === from.trim() ? to : l))
+    .join("\n");
+}

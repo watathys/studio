@@ -15,12 +15,12 @@ const W = R - L;
 const useKey = (): string => useId().replace(/:/g, "");
 const dark = (l: Light): boolean => l === "dusk" || l === "night";
 
-export const Shapes = memo(function Shapes({ shapes, light }: { shapes: readonly Shape[]; light: Light }) {
+export const Shapes = memo(function Shapes({ shapes, light, k = 1 }: { shapes: readonly Shape[]; light: Light; /** how much of the dark of the room falls on them */ k?: number }) {
   const t = TONES[light];
-  return <>{shapes.map((s, i) => <path key={i} d={svgPath(s.p)} fill={s.lit ? paint(PALETTE, s.c) : tone(paint(PALETTE, s.c), t)} />)}</>;
+  return <>{shapes.map((s, i) => <path key={i} d={svgPath(s.p)} fill={s.lit ? paint(PALETTE, s.c) : tone(paint(PALETTE, s.c), t, k)} />)}</>;
 });
 
-function Stops({ of }: { of: readonly (readonly [number, string, number?])[] }) {
+export function Stops({ of }: { of: readonly (readonly [number, string, number?])[] }) {
   return <>{of.map(([o, c, a], i) => <stop key={i} offset={o} stopColor={c} stopOpacity={a ?? 1} />)}</>;
 }
 
@@ -75,7 +75,7 @@ export const Cone = memo(function Cone({ x, y, spread, light }: { x: number; y: 
   );
 });
 
-const SKY: Readonly<Record<Light, readonly (readonly [number, string])[]>> = {
+export const SKY: Readonly<Record<Light, readonly (readonly [number, string])[]>> = {
   day: [[0, "#16202c"], [0.2, "#2c4152"], [0.42, "#648290"], [0.6, "#bda78e"], [0.72, "#e8c49a"]],
   golden: [[0, "#1f171c"], [0.15, "#45302e"], [0.28, "#8f553c"], [0.4, "#d6814f"], [0.56, "#ee9a62"], [0.72, "#f4be8e"]],
   dusk: [[0, "#150f1e"], [0.18, "#33203a"], [0.36, "#723a4c"], [0.52, "#c8644a"], [0.72, "#f0a468"]],

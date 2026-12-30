@@ -15,7 +15,7 @@ export interface Pusher {
 
 /** What notifying needs to know. Tests use a fake. */
 export interface NotifyStore {
-  loadProject(projectId: string): Promise<{ title: string; createdBy: string | null }>;
+  loadProject(projectId: string): Promise<{ title: string; createdBy: string | null; brandItem?: { brandId: string; itemId: string } }>;
   emailOf(profileId: string): Promise<string | null>;
   subscriptionsOf(profileId: string): Promise<(PushTarget & { id: string })[]>;
   removeSubscription(id: string): Promise<void>;

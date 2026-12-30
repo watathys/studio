@@ -26,6 +26,22 @@ export interface FlatSet {
   hangs?: "lantern";
   /** where people and placed props may stand */
   x: readonly [number, number];
+  /** furniture between us and the cast: a desk they sit at, a bench they work at, the covers of a bed */
+  front?: Shape[];
+  /** the top of that furniture, where placed things go instead of the floor */
+  surface?: number;
+  /** the least room between two people, where they hold things out to each other */
+  apart?: number;
+  /** how people are here: at the desk, (the first of them) in bed, or one giant head. Without it they stand */
+  posture?: "sit" | "lie" | "bust";
+  /** in a bed, or as a giant: where the middle of the first person's head is, and how tall they would be */
+  head?: { x: number; y: number; h?: number };
+  /** holes in the wall with the real sky of the shot's light behind them */
+  panes?: readonly { x: number; y: number; w: number; h: number }[];
+  /** a wall clock that tells the time of the shot's light */
+  clock?: { x: number; y: number; r: number };
+  /** soft light from things on the front furniture */
+  glows?: readonly Lamp[];
 }
 
 const [L, R, T, B] = [-BLEED, FRAME.w + BLEED, -BLEED, FRAME.h + BLEED];
@@ -33,7 +49,7 @@ const [SL, SR] = [-220, 1300]; // where the stage curtains and the outer towers 
 const FLOOR = 1290;
 const FEET = 1400;
 
-const room = (wall: Role, floor: Role): Shape[] => [
+export const room = (wall: Role, floor: Role): Shape[] => [
   box(L, T, R - L, FLOOR - T, wall, { line: 0, dir: 90 }),
   box(L, FLOOR, R - L, B - FLOOR, floor, { line: 0, dir: 0 }),
   box(L, FLOOR - 34, R - L, 34, "trim", { line: 0, dir: 0 }),
@@ -44,7 +60,7 @@ const open = (ground: Role): Shape[] => [
 ];
 const cloud = (x: number, y: number, k = 1): Shape =>
   blob([[-120, 14], [-92, -18], [-44, -22], [-10, -50], [44, -34], [66, -12], [112, -10], [124, 16]].map(([a, b]) => [x + a! * k, y + b! * k] as const), "cloud", { line: 0, dir: 0 });
-const pendant = (x: number, y: number, c: Role = "accent"): Shape[] => [
+export const pendant = (x: number, y: number, c: Role = "accent"): Shape[] => [
   bar([[x, T], [x, y - 60]], 5, "dark"), poly([[x - 22, y - 62], [x + 22, y - 62], [x + 78, y], [x - 78, y]], c), oval(x, y + 2, 34, 18, "glow", { lit: true, line: 0 }),
 ];
 const windowPane = (x: number, y: number, w: number, h: number): Shape[] => [
@@ -52,7 +68,7 @@ const windowPane = (x: number, y: number, w: number, h: number): Shape[] => [
   poly([[x + w * 0.16, y + h], [x + w * 0.42, y], [x + w * 0.58, y], [x + w * 0.32, y + h]], "white", { line: 0, dir: 70 }),
   box(x + w / 2 - 6, y, 12, h, "trim", { line: 0 }), box(x, y + h * 0.42, w, 12, "trim", { line: 0 }), box(x - 34, y + h + 16, w + 68, 24, "trim"),
 ];
-const boardOn = (b: Board): Shape[] => [round(b.x - 18, b.y - 18, b.w + 36, b.h + 36, 10, "boardEdge"), box(b.x, b.y, b.w, b.h, "board", { line: 0.6 })];
+export const boardOn = (b: Board): Shape[] => [round(b.x - 18, b.y - 18, b.w + 36, b.h + 36, 10, "boardEdge"), box(b.x, b.y, b.w, b.h, "board", { line: 0.6 })];
 const jar = (x: number, y: number, i: number): Shape[] => {
   const c = (["accent", "accent2", "accent3", "gold", "leaf"] as const)[i % 5]!;
   const h = 54 + (i * 17) % 34;

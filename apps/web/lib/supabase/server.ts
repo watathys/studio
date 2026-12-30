@@ -1,11 +1,12 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import type { Database } from "@lore/shared";
 import { getPublicEnv } from "@lore/shared/env";
 
-/** Per-request client acting as the signed-in user (RLS applies). */
-export async function createClient() {
+/** One client per request, acting as the signed-in user (RLS applies). */
+export const createClient = cache(async () => {
   const cookieStore = await cookies();
   const env = getPublicEnv();
 
@@ -24,4 +25,4 @@ export async function createClient() {
       },
     },
   });
-}
+});

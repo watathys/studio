@@ -59,7 +59,8 @@ describe("env", () => {
   it("never posts for real unless asked to", async () => {
     const { getPublishEnv } = await import("./env");
     expect(getPublishEnv({})).toEqual({ PUBLISH_ADAPTER: "dry-run", INSTAGRAM_API_VERSION: "v26.0" });
-    expect(getPublishEnv({ PUBLISH_ADAPTER: "instagram" }).PUBLISH_ADAPTER).toBe("instagram");
+    expect(getPublishEnv({ PUBLISH_ADAPTER: "live" }).PUBLISH_ADAPTER).toBe("live");
+    expect(getPublishEnv({ PUBLISH_ADAPTER: "instagram" }).PUBLISH_ADAPTER).toBe("live"); // its old name
     expect(() => getPublishEnv({ PUBLISH_ADAPTER: "yes" })).toThrow(/PUBLISH_ADAPTER/);
     expect(() => getPublishEnv({ INSTAGRAM_API_VERSION: "26" })).toThrow(/INSTAGRAM_API_VERSION/);
   });

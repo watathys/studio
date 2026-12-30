@@ -1,5 +1,6 @@
 import path from "node:path";
-import { mixFile, mixFolder, videoPath, type HookLetter } from "@lore/shared";
+import { picturesPerFrame } from "@lore/renderer/timeline";
+import { FPS, mixFile, mixFolder, videoPath, type HookLetter } from "@lore/shared";
 import { concatClips, muxAudio } from "./media";
 import { audioBitrateFor, expectedFrames, type Session } from "./session";
 import type { RenderDeps } from "./produce";
@@ -17,7 +18,7 @@ export async function assembleVideo(session: Session, hook: HookLetter, deps: Re
   for (const clip of plan) files.push(await deps.library.ensureLocal(clip.key));
 
   const joined = path.join(deps.workDir, `joined_${hook}.mp4`);
-  const { reencoded } = await concatClips(files, joined, expectedFrames(session, hook));
+  const { reencoded } = await concatClips(files, joined, expectedFrames(session, hook), FPS * picturesPerFrame(session.list));
 
   const wav = path.join(deps.workDir, mixFile(hook));
   const hasMix = await deps.store.downloadFile(`${mixFolder(session.projectId, session.version)}/${mixFile(hook)}`, wav);

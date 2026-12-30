@@ -16,6 +16,10 @@ export function jobStore(db: Db): JobStore {
       return row ? { id: row.id, brandId: row.brand_id, kind: BrandJobKindSchema.parse(row.kind), payload: row.payload, createdBy: row.created_by } : null;
     },
 
+    async saveProgress(jobId, work) {
+      must("save progress", await db.from("brand_jobs").update({ result: work as never }).eq("id", jobId).eq("status", "running").select("id"));
+    },
+
     async finish(jobId, outcome) {
       const patch =
         outcome.status === "succeeded"
@@ -26,8 +30,8 @@ export function jobStore(db: Db): JobStore {
   };
 }
 
-/** A job that has been running this long was lost (the task crashed or was killed). */
-export const STALE_RUNNING_MIN = 45;
+/** A job that has been running this long was lost (the task crashed or was killed). Longer than the task's own limit of an hour. */
+export const STALE_RUNNING_MIN = 65;
 /** A job nobody picked up this long after it was made never got its task started. */
 export const STALE_QUEUED_MIN = 15;
 

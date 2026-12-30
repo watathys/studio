@@ -5,8 +5,11 @@ import React, { useId } from "react";
 import { mix, paint, scale } from "../flat/color";
 import type { Actor } from "../flat/act";
 import { clamp, lerp, svgPath, type Pt } from "../flat/geom";
-import { PROP_BY_ID } from "../flat/props";
+import { LIE } from "../flat/posture";
+import type { FlatProp } from "../flat/props";
 import { REST as RIG_REST, type ArmPose, type FaceSpec } from "../flat/rig";
+import { wearAt, type WearAt } from "../flat/wear";
+import type { Shape } from "../flat/shapes";
 import type { PersonLook } from "./cast";
 import { C, PALETTE } from "./theme";
 
@@ -21,8 +24,10 @@ const ANKLE = -16; // where a planted foot's ankle is
 const deg = (r: number): number => (r * 180) / Math.PI;
 
 export interface PersonProps {
-  look: PersonLook; x: number; y: number; h: number; a: Actor; holds?: string;
+  look: PersonLook; x: number; y: number; h: number; a: Actor; holds?: FlatProp;
   rim: string; rimSide: 1 | -1;
+  /** on their side in a bed, head on the pillow */
+  lies?: boolean;
 }
 
 function Features({ f, turn, blink }: { f: FaceSpec; turn: number; blink: boolean }) {
@@ -105,6 +110,22 @@ function Garment({ look, fs, front, flat }: { look: PersonLook; fs: 1 | -1; fron
     case "hoodie": return <g><ellipse cx={front ? 0 : -fs * 32} cy={TOP + 11} rx={front ? w * 1.32 : 42} ry={40} fill={dark(0.32)} />{torso}<rect x={-w} y={HEM - 17} width={w * 2} height={17} rx={8} fill={dark(0.2)} />{front ? <path d={`M-12 ${TOP + 8}v40M12 ${TOP + 8}v34`} stroke={light} strokeWidth={4} strokeLinecap="round" /> : stripe}</g>;
     case "suit": return <g>{flare(HEM + 14, 1.06)}{collar}{look.tie && <path d={`M-7 ${TOP + 4}H7L10 ${TOP + 62}L0 ${TOP + 78}L-10 ${TOP + 62}Z`} fill={flat ?? look.tie} />}<path d={`M0 ${TOP + 72}V${HEM + 12}`} stroke={dark(0.5)} strokeWidth={3.5} /></g>;
     case "coat": return <g>{flare(HEM + 92, 1.3)}<path d={`M0 ${TOP + 20}V${HEM + 90}`} stroke={dark(0.5)} strokeWidth={3.5} /><circle cx={12} cy={TOP + 84} r={4.5} fill={dark(0.6)} /><circle cx={12} cy={TOP + 138} r={4.5} fill={dark(0.6)} /></g>;
+    case "labcoat": {
+      const shade = flat ?? mix(look.color, "#3c4664", 0.34);
+      const flap = (s: 1 | -1) => <path d={`M${s * 17} ${TOP + 4}L${s * 30} ${TOP + 22}L${s * 24} ${TOP + 40}L${s * 9} ${TOP + 104}Z`} fill={shade} />;
+      return (
+        <g>
+          {flare(HEM + 96, 1.34)}
+          <path d={`M-20 ${TOP}H20L6 ${TOP + 112}V${HEM - 40}H-6V${TOP + 112}Z`} fill={flat ?? look.under ?? C.cream} />
+          {look.tie && <path d={`M-6 ${TOP + 4}H6L8 ${TOP + 66}L0 ${TOP + 82}L-8 ${TOP + 66}Z`} fill={flat ?? look.tie} />}
+          {flap(1)}{flap(-1)}
+          <path d={`M0 ${TOP + 112}V${HEM + 94}`} stroke={shade} strokeWidth={4} />
+          <path d={`M${fs * 14} ${TOP + 92}h${fs * 24}v26h${-fs * 24}z`} fill={shade} />
+          <path d={`M${fs * 20} ${TOP + 98}v-20`} stroke={flat ?? "#3c7fd0"} strokeWidth={5} strokeLinecap="round" /><path d={`M${fs * 29} ${TOP + 98}v-16`} stroke={flat ?? "#e0604f"} strokeWidth={5} strokeLinecap="round" />
+          {[HEM - 58, HEM - 6].map((y) => <circle key={y} cx={10} cy={y} r={4} fill={shade} />)}
+        </g>
+      );
+    }
     case "dress": return <g>{flare(HEM + 88, 1.85)}<rect x={-w * 1.02} y={HEM - 46} width={w * 2.04} height={11} fill={light} /></g>;
     case "apron": return <g>{torso}<path d={`M-24 ${TOP + 6}L-28 ${TOP + 56}M24 ${TOP + 6}L28 ${TOP + 56}`} stroke={flat ?? C.cream} strokeWidth={7} /><path d={`M${-w * 0.66} ${TOP + 54}H${w * 0.66}L${w * 1.02} ${TOP + 112}V${HEM + 56}H${-w * 1.02}V${TOP + 112}Z`} fill={flat ?? "#e6d8c2"} /></g>;
     default: return <g>{torso}<path d={`M-18 ${TOP}L0 ${TOP + 24}L18 ${TOP}`} fill="none" stroke={light} strokeWidth={6} />{stripe}</g>;
@@ -139,6 +160,10 @@ function Topping({ look, turn, flat }: { look: PersonLook; turn: number; flat?: 
   );
 }
 
+/** Hair, furs or armour drawn for one video. */
+const Worn = ({ shapes, at, flat }: { shapes: readonly Shape[] | undefined; at: WearAt; flat?: string | undefined }) =>
+  <>{wearAt(shapes, at).map((s, i) => <path key={i} d={svgPath(s.p)} fill={flat ?? paint(PALETTE, s.c)} />)}</>;
+
 /** The knee between a hip and an ankle: forwards from the side, and drawn shorter from the front. */
 function kneeOf(hip: Pt, foot: Pt, fwd: number, front: boolean): Pt {
   const [dx, dy] = [foot[0] - hip[0], foot[1] - hip[1]];
@@ -148,7 +173,12 @@ function kneeOf(hip: Pt, foot: Pt, fwd: number, front: boolean): Pt {
   return [hip[0] + dx / 2 + (dy / d) * out * fwd, hip[1] + dy / 2 - (dx / d) * out * fwd];
 }
 
-export function Person({ look, x, y, h, a, holds, rim, rimSide }: PersonProps) {
+export function Person(props: PersonProps) {
+  if (!props.lies) return <Figure {...props} />;
+  return <g transform={`rotate(${LIE} ${props.x} ${props.y + (HEAD_Y * props.h) / 560})`}><Figure {...props} /></g>;
+}
+
+function Figure({ look, x, y, h, a, holds, rim, rimSide, lies }: PersonProps) {
   const id = useId().replace(/:/g, "");
   const { g } = a;
   const fs: 1 | -1 = a.facing === -1 ? -1 : 1;
@@ -158,7 +188,7 @@ export function Person({ look, x, y, h, a, holds, rim, rimSide }: PersonProps) {
   const main = posed(g.main, width);
   const off = posed(g.off, width);
   const offSide = -fs as 1 | -1;
-  const held = holds ? PROP_BY_ID[holds] : undefined;
+  const held = holds;
   const hipY = HIP + g.crouch;
   const walking = g.feet[0][0] !== 0 && g.feet[1][0] !== 0;
   const leg = (i: 0 | 1, flat?: string) => { // 0 = far
@@ -181,18 +211,22 @@ export function Person({ look, x, y, h, a, holds, rim, rimSide }: PersonProps) {
     <g transform={`translate(${g.head.dx * fs} ${g.head.dy}) rotate(${deg(g.head.a) * fs} 0 ${TOP})`}>
       <circle cx={front ? 0 : fs * 5} cy={HEAD_Y} r={R * (look.head ?? 1)} fill={flat ?? C.ink} />
       <g transform={front ? undefined : `translate(${fs * 5} 0)`}>
+        <Worn shapes={look.worn?.head} at={{ x: 0, y: HEAD_Y, kx: (R * (look.head ?? 1)) / 100, ky: (R * (look.head ?? 1)) / 115 }} flat={flat} />
         {!flat && <g transform={look.head ? `translate(0 ${HEAD_Y}) scale(${look.head}) translate(0 ${-HEAD_Y})` : undefined}><Features f={g.face} turn={a.look} blink={g.blink} /></g>}
         <Topping look={look} turn={a.facing} flat={flat} />
       </g>
     </g>
   );
+  const chest: WearAt = { x: 0, y: TOP + 6, kx: (HALF * width * 1.08) / 100, ky: 1.02 };
   const figure = (flat?: string) => (
     <g>
       {leg(0, flat)}{leg(1, flat)}
       <g transform={`translate(0 ${g.crouch - g.lift * 0.4}) rotate(${deg(g.lean) * fs} 0 ${HIP})`}>
+        <Worn shapes={look.worn?.back} at={chest} flat={flat} />
         <g transform={`rotate(${deg(g.head.a) * fs} 0 ${TOP})`}><Hair look={look} fs={fs} flat={flat} /></g>
         {!g.off.over && <ArmShape a={off} side={offSide} sleeve={mix(look.color, "#0b0812", 0.4)} edge={mix(look.color, "#0b0812", 0.55)} hand={C.inkFar} flat={flat} />}
         <Garment look={look} fs={fs} front={front} flat={flat} />
+        <Worn shapes={look.worn?.body} at={chest} flat={flat} />
         {head(flat)}
         {g.off.over && <ArmShape a={off} side={offSide} sleeve={sleeve} edge={mix(look.color, "#0b0812", 0.45)} hand={C.hand} flat={flat} />}
         {held?.kind === "held" && !flat && <g transform={`translate(${(main.ha[0] + 8) * fs} ${main.ha[1]})`}>{held.draw().map((s, i) => <path key={i} d={svgPath(s.p)} fill={paint(PALETTE, s.c)} />)}</g>}
@@ -204,7 +238,7 @@ export function Person({ look, x, y, h, a, holds, rim, rimSide }: PersonProps) {
   return (
     <g transform={`translate(${x + a.dx} ${y})`}>
       <defs><filter id={`${id}s`} x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="7" /></filter></defs>
-      <ellipse cx={fs * 10 * k} cy={3} rx={98 * k * (1 - air * 0.5)} ry={15 * k} fill="#000" opacity={0.5 * (1 - air * 0.6)} filter={`url(#${id}s)`} />
+      {!lies && <ellipse cx={fs * 10 * k} cy={3} rx={98 * k * (1 - air * 0.5)} ry={15 * k} fill="#000" opacity={0.5 * (1 - air * 0.6)} filter={`url(#${id}s)`} />}
       <g transform={`translate(0 ${a.dy}) rotate(${deg(a.turn)}) scale(${k * a.sx} ${k * a.sy})`}>
         <g transform={`translate(${3.4 * rimSide} -1.4)`} opacity={0.95}>{figure(rim)}</g>
         {figure()}

@@ -1,4 +1,4 @@
-import type { BrandBrief, BriefSource, ReadingNote } from "@lore/shared";
+import { BrandBriefSchema, type BrandBrief, type BriefSource, type ReadingNote } from "@lore/shared";
 import type { BriefStore } from "../engine/brief";
 import { loadBrand, must, type Db } from "./db";
 
@@ -11,6 +11,11 @@ export function briefStore(db: Db): BriefStore {
     async githubInstallationNumber(installationId) {
       const row = must("load installation", await db.from("github_installations").select("installation_id").eq("id", installationId).maybeSingle());
       return row ? Number(row.installation_id) : null;
+    },
+
+    async latestCorrections(brandId) {
+      const row = must("load the last brief", await db.from("brand_briefs").select("body").eq("brand_id", brandId).order("version", { ascending: false }).limit(1).maybeSingle());
+      return BrandBriefSchema.shape.corrections.safeParse((row?.body as { corrections?: unknown } | null)?.corrections).data ?? [];
     },
 
     async saveDraftBrief(brandId, body: BrandBrief, sources: BriefSource[], note: ReadingNote) {

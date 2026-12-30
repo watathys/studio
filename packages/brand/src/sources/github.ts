@@ -88,6 +88,8 @@ export type RepoReport = {
   redactions: number;
   /** A README that was only a starter template, so it was left out. */
   skippedTemplateReadme: boolean;
+  /** The live site, when the repository names one. */
+  homepage: string | null;
 };
 
 /**
@@ -177,7 +179,7 @@ export async function readRepoReport(token: string, repo: RepoRef, f: GithubFetc
   if (docs.length === 0 || docs.every((d) => d.kind === "meta")) {
     throw new SourceError("That repository has no README or docs we can read.");
   }
-  return { docs, skippedSensitive, redactions, skippedTemplateReadme };
+  return { docs, skippedSensitive, redactions, skippedTemplateReadme, homepage: meta.homepage || null };
 }
 
 // ---- Sign-in step: proves the person connecting an installation really has access to it ----

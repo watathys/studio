@@ -69,7 +69,7 @@ const intText = (min: number, max: number) =>
 export const renderWorkerEnvSchema = z.object({
   /** Name in `jobs.locked_by`. Default: hostname + pid. */
   RENDER_WORKER_ID: optionalText,
-  /** Jobs run at the same time in this process. Default 1. */
+  /** Jobs run at the same time in this process. Default 2. */
   RENDER_JOBS: intText(1, 16),
   /** Browser tabs per shot clip (Remotion concurrency). Default: half the CPU cores. */
   RENDER_CONCURRENCY: intText(1, 64),
@@ -87,6 +87,21 @@ export const renderWorkerEnvSchema = z.object({
   RENDER_CACHE_DIR: optionalText,
   /** The most disk (GB) the clip copies may use; the least recently used go first. Default 20. */
   RENDER_CACHE_GB: intText(1, 10_000),
+  /** Where films are built (workers/render/src/film). Default: ~/.lore-films. */
+  FILM_DIR: optionalText,
+  /** Claude Code, which builds the films. Default: `claude` on the PATH, else the copy inside the Claude app. */
+  FILM_CLAUDE_PATH: optionalText,
+  /** The model that builds. Default: opus. */
+  FILM_MODEL: optionalText,
+  /** Build with this API key. Default: whoever is signed in to Claude Code on this computer. */
+  FILM_ANTHROPIC_API_KEY: optionalText,
+  /** Another Claude Code login than the usual one: the folder its settings live in. */
+  FILM_CLAUDE_CONFIG_DIR: optionalText,
+});
+
+/** The writers' room in Atonom that researches and writes scripts. */
+export const atonomEnvSchema = z.object({
+  ATONOM_API_KEY: required,
 });
 
 export const aiEnvSchema = anthropicEnvSchema.extend(elevenLabsEnvSchema.shape);
@@ -150,15 +165,38 @@ export const githubAppEnvSchema = z.object({
 
 /**
  * How finished videos get posted. `dry-run` (the default) does everything except post: it makes a fake post id so the
- * whole flow can be tried. Posting for real needs `PUBLISH_ADAPTER=instagram` and a connected account.
+ * whole flow can be tried. Posting for real needs `PUBLISH_ADAPTER=live` and a connected account.
  */
 export const publishEnvSchema = z.object({
-  PUBLISH_ADAPTER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["dry-run", "instagram"]).default("dry-run")),
+  PUBLISH_ADAPTER: z.preprocess((v) => (v === "" ? undefined : v === "instagram" ? "live" : v), z.enum(["dry-run", "live"]).default("dry-run")),
   /** Graph API version for Instagram calls. */
   INSTAGRAM_API_VERSION: z.preprocess(
     (v) => (v === "" ? undefined : v),
     z.string().regex(/^v\d+\.\d+$/, "like v26.0").default("v26.0"),
   ),
+});
+
+/** Where the script team may look for popular short videos and what people say. Each is optional: it uses the ones that are there. */
+export const lookUpEnvSchema = z.object({
+  YOUTUBE_API_KEY: optionalText,
+  /** The id of our own Instagram professional account, and a Facebook sign-in for it. Both or neither. */
+  INSTAGRAM_LOOKUP_USER_ID: optionalText,
+  INSTAGRAM_LOOKUP_TOKEN: optionalText,
+  INSTAGRAM_API_VERSION: publishEnvSchema.shape.INSTAGRAM_API_VERSION,
+  X_BEARER_TOKEN: optionalText,
+});
+
+/**
+ * Our app's own id and secret with each platform, from its developer site. A platform without both is simply not
+ * offered yet.
+ */
+export const socialEnvSchema = z.object({
+  INSTAGRAM_APP_ID: optionalText,
+  INSTAGRAM_APP_SECRET: optionalText,
+  TIKTOK_CLIENT_KEY: optionalText,
+  TIKTOK_CLIENT_SECRET: optionalText,
+  YOUTUBE_CLIENT_ID: optionalText,
+  YOUTUBE_CLIENT_SECRET: optionalText,
 });
 
 export const triggerEnvSchema = z.object({
@@ -184,6 +222,7 @@ export type CreditValueEnv = z.infer<typeof creditValueEnvSchema>;
 export type StyleChecksEnv = z.infer<typeof styleChecksEnvSchema>;
 export type GithubAppEnv = z.infer<typeof githubAppEnvSchema>;
 export type PublishEnv = z.infer<typeof publishEnvSchema>;
+export type SocialEnv = z.infer<typeof socialEnvSchema>;
 export type TriggerEnv = z.infer<typeof triggerEnvSchema>;
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
@@ -234,6 +273,14 @@ export function getElevenLabsEnv(source: EnvSource = process.env): z.infer<typeo
   return parseEnv(elevenLabsEnvSchema, source, "ElevenLabs");
 }
 
+export function getAtonomEnv(source: EnvSource = process.env): z.infer<typeof atonomEnvSchema> {
+  return parseEnv(atonomEnvSchema, source, "Atonom");
+}
+
+export function getLookUpEnv(source: EnvSource = process.env): z.infer<typeof lookUpEnvSchema> {
+  return parseEnv(lookUpEnvSchema, source, "script research");
+}
+
 export function getAiEnv(source: EnvSource = process.env): AiEnv {
   return parseEnv(aiEnvSchema, source, "AI provider");
 }
@@ -276,6 +323,10 @@ export function getGithubAppEnv(source: EnvSource = process.env): GithubAppEnv {
 
 export function getPublishEnv(source: EnvSource = process.env): PublishEnv {
   return parseEnv(publishEnvSchema, source, "publishing");
+}
+
+export function getSocialEnv(source: EnvSource = process.env): SocialEnv {
+  return parseEnv(socialEnvSchema, source, "social account");
 }
 
 export function getTriggerEnv(source: EnvSource = process.env): TriggerEnv {

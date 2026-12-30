@@ -1,4 +1,26 @@
-import { ReadingNoteSchema } from "@lore/shared";
+import { ReadingNoteSchema, type TourNote as Tour } from "@lore/shared";
+
+const pages = (n: number, what: string) => `${n} ${what}${n === 1 ? "page" : "pages"}`;
+
+/** What we saw when we walked through the live site, and what kept us from seeing more. */
+export function TourNote({ value }: { value: unknown }) {
+  const parsed = ReadingNoteSchema.safeParse(value ?? {});
+  const tour: Tour | null = parsed.success ? parsed.data.tour : null;
+  if (!tour) return null;
+  const seen = [tour.signed_in_pages ? pages(tour.signed_in_pages, "signed-in ") : "", tour.public_pages ? pages(tour.public_pages, "public ") : ""].filter(Boolean).join(" and ");
+  // A walk past public pages only is nothing the founder has to know or do something about.
+  if (!tour.signed_in_pages && !tour.problem) return null;
+
+  return (
+    <section aria-label="What we saw on your site" className={`space-y-1 rounded-2xl border px-4 py-3 text-sm text-ink ${tour.problem ? "border-risk-review-border bg-risk-review-bg" : "border-border bg-canvas-card"}`}>
+      {seen ? <p>We walked through your live site and took notes on {seen}.</p> : null}
+      {tour.signed_in_pages ? <p>This brief is used for public videos. Before you approve it, check that nothing in it belongs to a customer or should stay private.</p> : null}
+      {tour.problem ? (
+        <p>{tour.problem}</p>
+      ) : null}
+    </section>
+  );
+}
 
 /**
  * Tells the founder what we kept out while reading their repo: files we never opened because they look like secrets,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ShotListSchema, type CaptionWord, type MusicTrack, type SfxAsset, type ShotList } from "@lore/shared";
 import { validShotList } from "@lore/shared/fixtures";
 import { generateSfx, generatedId, normalizeDescription, type SfxCache } from "../sound/generate-sfx";
-import { checkSound, planSound, type SoundProject } from "../sound/plan-sound";
+import { checkSound, planSound, soundPrompt, type SoundProject } from "../sound/plan-sound";
 import { punchLineWindows } from "../sound/punch-lines";
 import { generateMusic, generateSoundEffect, MusicUnavailableError } from "../clients/elevenlabs-sound";
 import { ElevenLabsError } from "../clients/elevenlabs";
@@ -153,6 +153,20 @@ describe("checkSound", () => {
   it("catches the same sound twice at the same moment", () => {
     const e = { shotId: "b1", at: 0.2, id: "door-chime", why: "x" };
     expect(run([e, { ...e, at: 0.25 }]).join()).toMatch(/twice/);
+  });
+});
+
+describe("sound follows the pace of the style", () => {
+  const seven = Array.from({ length: 7 }, (_, i) => ({ shotId: "b1", at: 0.1 + i * 0.01, id: i % 2 ? "door-chime" : "stamp-thud", why: "x" }));
+  const problems = (style: string) => checkSound({ music: { trackId: "warm-loop" }, sfx: seven as never }, project(), { ...storyList(), style }, [], false).join();
+
+  it("allows a calm video far fewer effects", () => {
+    expect(problems("existential")).toMatch(/body has 7 effects; at most 6/);
+    expect(problems("mid-century")).not.toMatch(/at most/);
+  });
+  it("tells the planner so", () => {
+    expect(soundPrompt(project(), { ...storyList(), style: "existential" }, [])).toMatch(/peaceful video. At most 6 effects/);
+    expect(soundPrompt(project(), { ...storyList(), style: "mid-century" }, [])).not.toMatch(/peaceful/);
   });
 });
 

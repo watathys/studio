@@ -4,9 +4,9 @@ import { useState } from "react";
 import { Pause, Play } from "lucide-react";
 import Image from "next/image";
 
-/** Frames cut from our own renders, in both house styles. Doubled so the CSS loop is seamless; hover pauses it. */
-const TOP = ["strip-0", "lantern", "reel-4", "strip-2", "reel-8", "strip-4", "reel-12", "strip-5"];
-const BOTTOM = ["reel-16", "strip-1", "lantern", "reel-19", "strip-3", "reel-12", "strip-0", "reel-8"];
+/** Frames cut from our own renders, in the styles a customer can pick. Doubled so the CSS loop is seamless; hover pauses it. */
+const TOP = ["styles/rubber-hose", "story/study", "styles/paper-pop-up", "styles/stick-figure", "styles/folk-art", "styles/light-painting", "styles/watercolor", "styles/mid-century"];
+const BOTTOM = ["styles/woodblock", "story/shout-out", "styles/paper-cutout", "styles/retro-anime", "styles/style-short", "styles/impasto", "story/hook", "styles/existential"];
 
 function Row({ frames, reverse, isPaused }: { frames: string[]; reverse?: boolean; isPaused: boolean }) {
   const doubled = [...frames, ...frames];
@@ -19,7 +19,7 @@ function Row({ frames, reverse, isPaused }: { frames: string[]; reverse?: boolea
             aria-hidden={i >= frames.length}
             className="relative aspect-[9/16] w-[150px] shrink-0 overflow-hidden rounded-xl shadow-[0_12px_28px_-14px_rgb(10_14_31/0.35)] sm:w-[180px]"
           >
-            <Image src={`/landing/frames/${f}.jpg`} alt="" fill sizes="180px" className="object-cover" />
+            <Image src={`/landing/${f}.jpg`} alt="" fill sizes="180px" className="object-cover" />
           </li>
         ))}
       </ul>

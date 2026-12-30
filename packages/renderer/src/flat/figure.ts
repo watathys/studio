@@ -2,9 +2,10 @@
 // cels, impasto paints them in oil. Units: feet at (0, 0), 560 tall, y down.
 import { HIP_Y, type Gesture } from "./act";
 import { ellipse, limb, lerp, xform, type Pt } from "./geom";
-import { PROP_BY_ID } from "./props";
+import type { FlatProp } from "./props";
 import type { ArmPose, FaceSpec } from "./rig";
 import { bar, blob, box, oval, poly, round, type Color, type Shape } from "./shapes";
+import { wearAt, type Wear, type WearAt } from "./wear";
 
 export type HairStyle = "short" | "side" | "bob" | "bun" | "long" | "curly" | "bald" | "pony" | "quiff" | "topknot" | "pinned";
 export type Hat = "cap" | "hardhat" | "beanie" | "chef" | "flatcap" | "fedora" | "kasa" | "headband";
@@ -19,6 +20,8 @@ export interface FigureSpec {
   /** anime: the colour of the eyes, and long lashes */
   eyes?: Color;
   lashes?: boolean;
+  /** drawn on them for one video */
+  worn?: Wear;
 }
 
 export interface CastDef { id: string; description: string; /** 1 = adult */ height: number; spec: FigureSpec }
@@ -35,9 +38,9 @@ export interface FigureLook {
   /** draws the head its own way */
   drawHead?: (spec: FigureSpec, look: FigureLook, st: FigureState) => Head;
 }
-export interface Head { /** hair that hangs down behind the body */ behind?: Shape[]; shapes: Shape[]; eyes: Pt[]; /** the features again */ face: Shape[] }
+export interface Head { /** hair that hangs down behind the body */ behind?: Shape[]; shapes: Shape[]; eyes: Pt[]; /** the features again */ face: Shape[]; /** where things on the head go */ at: WearAt }
 
-export interface FigureState { g: Gesture; holds?: string; facing: -1 | 0 | 1; /** where the head is turned, if not the way the body faces */ look?: -1 | 0 | 1; /** a clock in seconds, for people who move to a beat */ t?: number }
+export interface FigureState { g: Gesture; /** the thing in the hand */ holds?: FlatProp; facing: -1 | 0 | 1; /** where the head is turned, if not the way the body faces */ look?: -1 | 0 | 1; /** a clock in seconds, for people who move to a beat */ t?: number }
 export interface FigureParts { behind: Shape[]; body: Shape[]; head: Shape[]; front: Shape[]; /** the features and glasses again, for styles that lay them over the paint */ face: Shape[]; neck: Pt; eyes: Pt[]; mainShoulder: Pt }
 
 export const SHOULDER_Y = -392;
@@ -74,9 +77,8 @@ function armShapes(spec: FigureSpec, look: FigureLook, p: ArmPose, side: 1 | -1,
   return mirror([...shapes, ...hand(ha, a, p.kind, spec.skin, look.outlineHands ? look.ink : null)], side);
 }
 
-export function held(id: string, p: ArmPose, side: 1 | -1): Shape[] {
-  const def = PROP_BY_ID[id];
-  if (!def || def.kind !== "held") return [];
+export function held(def: FlatProp, p: ArmPose, side: 1 | -1): Shape[] {
+  if (def.kind !== "held") return [];
   const ha = p.hand;
   return def.draw().map((s) => ({ ...s, p: s.p.map(([x, y]) => [x + (ha[0] + 10) * side, y + ha[1] - 4] as const) }));
 }
@@ -224,6 +226,7 @@ export function cartoonHead(spec: FigureSpec, look: FigureLook, st: FigureState)
   const glasses: Shape[] = spec.glasses ? f.eyes.flatMap(([x, y]): Shape[] => [{ p: [...ellipse(x, y, 19, 18, 24), [x + 19, y], ...ellipse(x, y, 14.5, 13.5, 24).reverse(), [x + 14.5, y]], c: look.ink, line: 0 }]).concat([bar([[f.eyes[0]![0] + 18, f.eyes[0]![1]], [f.eyes[1]![0] - 18, f.eyes[1]![1]]], 4, look.ink)]) : [];
   return {
     eyes: f.eyes,
+    at: { x: 0, y: cy, kx: rx / 100, ky: ry / 125 },
     face: [...f.shapes, ...glasses],
     shapes: [
       ...locks.back, ...(spec.hairStyle === "bob" || spec.hairStyle === "long" ? [] : ears), skull,
@@ -255,10 +258,12 @@ export function figureParts(spec: FigureSpec, look: FigureLook, st: FigureState)
   const arms = { main: armShapes(spec, look, g.main, side, g.lift, sx), off: armShapes(spec, look, g.off, -side as 1 | -1, g.lift, sx) };
   const h = (look.drawHead ?? cartoonHead)(spec, look, st);
   const body = torso(spec, g, side);
+  const { worn } = spec;
+  const chest: WearAt = { x: 0, y: NECK_Y + 4, kx: 0.58 * w, ky: 0.62 };
   return {
-    behind: [...top(h.behind ?? []), ...up([...(g.off.over ? [] : arms.off), ...(g.main.over ? [] : [...arms.main, ...(st.holds ? held(st.holds, g.main, side) : [])])])],
-    body: [...body.legs, ...up([...body.upper, ...(spec.apron ? apron(spec.apron, w) : []), bar([[0, NECK_Y + 22], [0, NECK_Y - 8]], 34, spec.skin), ...(spec.scarf ? [blob([[-36, -420], [36, -420], [40, -396], [0, -386], [-40, -396]], spec.scarf), poly([[10, -396], [30, -398], [36, -330], [14, -328]], spec.scarf)] : [])])],
-    head: top(h.shapes),
+    behind: [...up(wearAt(worn?.back, chest)), ...top(h.behind ?? []), ...up([...(g.off.over ? [] : arms.off), ...(g.main.over ? [] : [...arms.main, ...(st.holds ? held(st.holds, g.main, side) : [])])])],
+    body: [...body.legs, ...up([...body.upper, ...(spec.apron ? apron(spec.apron, w) : []), bar([[0, NECK_Y + 22], [0, NECK_Y - 8]], 34, spec.skin), ...(spec.scarf ? [blob([[-36, -420], [36, -420], [40, -396], [0, -386], [-40, -396]], spec.scarf), poly([[10, -396], [30, -398], [36, -330], [14, -328]], spec.scarf)] : []), ...wearAt(worn?.body, chest)])],
+    head: top(worn?.head.length ? [...h.shapes, ...wearAt(worn.head, h.at), ...h.face] : h.shapes), // the face stays on top of a beard
     face: top(h.face),
     front: up([...(g.off.over ? arms.off : []), ...(g.main.over ? [...(st.holds ? held(st.holds, g.main, side) : []), ...arms.main] : [])]),
     neck: lift([[0, NECK_Y]])[0]!,

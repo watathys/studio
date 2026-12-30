@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countSentences, lineProblems, targetBodyWords, validateScript } from "../script/validate";
+import { countSentences, lineProblems, targetBodyWords, validateScript, hasSignOff } from "../script/validate";
 
 const lineOfWords = (n: number) => `${Array.from({ length: n - 1 }, () => "word").join(" ")} end.`;
 
@@ -22,6 +22,11 @@ describe("countSentences", () => {
 });
 
 describe("lineProblems", () => {
+  it("knows 'at the end of' is not a goodbye", () => {
+    expect(hasSignOff("Take the quiz at the end of the episode.")).toBe(false);
+    expect(hasSignOff("The end.")).toBe(true);
+  });
+
   it("flags sign-offs, narrated pictures, long lines and double sentences", () => {
     expect(lineProblems("And that's the market lore.", "L")).not.toEqual([]);
     expect(lineProblems("Follow for more.", "L")).not.toEqual([]);
@@ -60,5 +65,11 @@ describe("validateScript", () => {
 
   it("does not need sources for how-to formats", () => {
     expect(validateScript(body(15), { lengthS: 45, requireSources: false })).toEqual([]);
+  });
+
+  it("knows a sign-off from an ordinary end", () => {
+    expect(hasSignOff("At the end, you can ask for a quiz about what you heard.")).toBe(false);
+    expect(hasSignOff("And that's the end.")).toBe(true);
+    expect(hasSignOff("The end!")).toBe(true);
   });
 });

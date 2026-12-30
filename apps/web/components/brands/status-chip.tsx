@@ -3,27 +3,32 @@ import { cn } from "@/lib/utils";
 
 const LABEL: Record<BrandItem["status"], string> = {
   idea: "Idea",
-  skipped: "Dropped",
-  in_review: "Waiting for you",
-  approved: "Approved, getting ready",
-  rendering: "Rendering",
-  needs_attention: "Needs you",
+  skipped: "Rejected",
+  scripting: "Writing the script",
+  in_review: "Script ready",
+  approved: "Generating",
+  draft_ready: "Ready to review",
+  rendering: "Making the final",
+  finished: "Needs a day",
   scheduled: "Scheduled",
-  posting: "Posting",
   posted: "Posted",
-  failed: "Failed",
+  failed: "Stopped",
 };
 
-/** Colour carries meaning, never alone: blue waits for you, red is stuck, green is out, grey is not made yet. */
+const WAITS = "bg-accent-subtle text-accent ring-accent-border";
+const WORKING = "bg-canvas-subtle text-ink-secondary ring-border";
+
+/** Colour carries meaning, never alone: blue waits for you, red is stuck, green has a day, dark is out, grey needs nothing. */
 export const STATUS_TONE: Record<BrandItem["status"], string> = {
-  idea: "bg-canvas-subtle text-ink-secondary ring-border",
-  skipped: "bg-canvas-subtle text-ink-faint ring-border line-through",
-  in_review: "bg-accent-subtle text-accent ring-accent-border",
-  approved: "bg-risk-safe-bg text-risk-safe ring-risk-safe-border",
-  rendering: "bg-risk-review-bg text-risk-review ring-risk-review-border",
-  needs_attention: "bg-risk-caution-bg text-risk-caution ring-risk-caution-border",
+  idea: WORKING,
+  skipped: WORKING,
+  scripting: WORKING,
+  in_review: WAITS,
+  approved: WORKING,
+  draft_ready: WAITS,
+  rendering: WORKING,
+  finished: WAITS,
   scheduled: "bg-risk-safe-bg text-risk-safe ring-risk-safe-border",
-  posting: "bg-risk-safe-bg text-risk-safe ring-risk-safe-border",
   posted: "bg-navy-950 text-canvas ring-navy-950",
   failed: "bg-risk-caution-bg text-risk-caution ring-risk-caution-border",
 };

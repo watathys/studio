@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { RENDER_BUCKET, type Database } from "@lore/shared";
+import { signFootage } from "../render/footage";
 import type { StillsStore } from "./run-stills-job";
 
 const fail = (what: string, error: { message: string }): never => {
@@ -38,6 +39,8 @@ export function supabaseStillsStore(db: SupabaseClient<Database>): StillsStore {
       if (!data) throw new Error(`shot list v${version} of project ${projectId} not found`);
       return data.json;
     },
+
+    signFootage: (paths) => signFootage(db, paths),
 
     async upload(path, body, contentType) {
       const { error } = await db.storage.from(RENDER_BUCKET).upload(path, body, { contentType, upsert: true });

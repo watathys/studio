@@ -7,9 +7,10 @@ import {
   type PlanSoundResult,
   type SoundProject,
 } from "@lore/ai";
-import { MIX, hookLettersOf, mixFile, mixFolder, type HookLetter, type ShotList } from "@lore/shared";
+import { COMPOSED_TRACK, MIX, hookLettersOf, mixFile, mixFolder, type HookLetter, type MusicTrack, type ShotList, type WhatChanged } from "@lore/shared";
 import { decodeToMono48k, decodeToStereo48k, encodeStereoWav16, timeStretch, type StereoClip } from "../voice/audio/ffmpeg";
-import { mixAll, type MixStats } from "./mix";
+import { mixAll, silentVoice, type MixInput, type MixStats, type VoiceParts } from "./mix";
+import { songOf } from "./compose";
 import type { TimeStretch } from "./music-bed";
 import type { SoundLibrary, SoundProjectStore } from "./store";
 
@@ -29,6 +30,25 @@ export type MixResult = {
   stats: Partial<Record<HookLetter, MixStats>>;
 };
 
+async function spokenVoice(projectId: string, list: ShotList, project: SoundProjectStore, decode: (audio: Uint8Array) => Promise<Float32Array>): Promise<VoiceParts> {
+  const wavs = await project.loadVoice(projectId, list);
+  const hook: VoiceParts["hook"] = {};
+  for (const l of hookLettersOf(list)) hook[l] = await decode(wavs.hook[l]!);
+  return { body: await decode(wavs.body), hook };
+}
+
+/** The bed of the library this video asks for. A spec ad has a song of its own. */
+async function musicOf(list: ShotList, library: readonly MusicTrack[], load: (path: string) => Promise<StereoClip>): Promise<MixInput["music"]> {
+  if (list.music.trackId === COMPOSED_TRACK) {
+    const song = songOf(list);
+    return { samples: song.mid, side: song.side };
+  }
+  const track = library.find((m) => m.id === list.music.trackId);
+  if (!track) throw new Error(`music track "${list.music.trackId}" is not in the library`);
+  const bed = await load(track.path);
+  return { track, samples: bed.mid, side: bed.side };
+}
+
 /**
  * Mixes the finished tracks (one per hook) of one shot list version and stores them as
  * `<project>/mix/v<version>/mix_A.wav`, `mix_B.wav`... (48 kHz stereo, exact length to the frame).
@@ -39,12 +59,7 @@ export async function runMix(projectId: string, version: number | undefined, dep
   const info = await deps.project.loadInfo(projectId);
   const { version: v, list } = await deps.project.loadShotList(projectId, version);
 
-  const wavs = await deps.project.loadVoice(projectId, list);
-  const voice = {
-    body: await decode(wavs.body),
-    hook: {} as Partial<Record<HookLetter, Float32Array>>,
-  };
-  for (const l of hookLettersOf(list)) voice.hook[l] = await decode(wavs.hook[l]!);
+  const voice = list.ad ? silentVoice(list) : await spokenVoice(projectId, list, deps.project, decode);
 
   const [sfxRows, musicRows] = await Promise.all([deps.library.listSfx(), deps.library.listMusic()]);
   const sfx = new Map<string, Float32Array>();
@@ -56,10 +71,7 @@ export async function runMix(projectId: string, version: number | undefined, dep
     sfx.set(id, clip.mid);
     sfxSide.set(id, clip.side);
   }
-  const track = musicRows.find((m) => m.id === list.music.trackId);
-  if (!track) throw new Error(`music track "${list.music.trackId}" is not in the library`);
-  const bed = await decodeStereo(await deps.library.download(track.path));
-  const music = { track, samples: bed.mid, side: bed.side };
+  const music = await musicOf(list, musicRows, async (path) => decodeStereo(await deps.library.download(path)));
 
   const mixes = await mixAll({
     list,
@@ -83,26 +95,37 @@ export async function runMix(projectId: string, version: number | undefined, dep
   return { version: v, paths, stats };
 }
 
-export type SoundJobResult = { planned: PlanSoundResult; shotListVersion: number; mix: MixResult };
+/** Carried on to the version with the new sound, so running this step again keeps that sound. */
+function withoutRequest({ sound_request: _done, ...changes }: WhatChanged): WhatChanged {
+  return changes;
+}
+
+export type SoundJobResult = { /** Null when the sound of the version before was kept. */ planned: PlanSoundResult | null; shotListVersion: number; mix: MixResult };
 
 /**
  * The sound step for one project: plan the sound for the latest shot list (Claude Sonnet, new sounds from
  * ElevenLabs where the library has none), save it as the next shot list version, then mix one track per hook.
+ * A version made from the user's notes keeps the sound it has (they already heard it), unless a note asked for other
+ * music or effects. A spec ad comes with its song and its effects already placed.
  */
 export async function runSoundJob(
   projectId: string,
   deps: SoundDeps & { client?: ModelClient; plan?: (list: ShotList, project: SoundProject, opts: PlanSoundOptions) => Promise<PlanSoundResult> },
 ): Promise<SoundJobResult> {
   const info = await deps.project.loadInfo(projectId);
-  const { list } = await deps.project.loadShotList(projectId);
+  const { version, list, changes } = await deps.project.loadShotList(projectId);
   const [sfx, music] = await Promise.all([deps.library.listSfx(), deps.library.listMusic()]);
+  const request = changes?.sound_request;
+  if (list.music.trackId === COMPOSED_TRACK || (changes && !request && music.some((m) => m.id === list.music.trackId))) {
+    return { planned: null, shotListVersion: version, mix: await runMix(projectId, version, deps) };
+  }
 
   const planned = await (deps.plan ?? planSound)(
     list,
-    { title: info.title, idea: info.idea, format: info.format, sfx, music },
+    { title: info.title, idea: info.idea, format: info.format, sfx, music, ...(request ? { request } : {}) },
     { ...(deps.client ? { client: deps.client } : {}), generateSfx: (d) => generateSfx(d, { cache: deps.library }) },
   );
-  const shotListVersion = await deps.project.saveShotList(projectId, planned.list, planned.note);
+  const shotListVersion = await deps.project.saveShotList(projectId, planned.list, planned.note, changes ? withoutRequest(changes) : null);
   const mix = await runMix(projectId, shotListVersion, deps);
   return { planned, shotListVersion, mix };
 }

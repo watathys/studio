@@ -93,10 +93,13 @@ export class InstagramGraphAdapter implements PublishAdapter {
       // A half-finished attempt. Look at it first: it may be done, or gone.
       const state = await this.containerStatus(account, container);
       if (state === "PUBLISHED") return this.findPublished(req);
-      if (state === "EXPIRED") container = undefined; // too old (24 h); start again
+      if (state === "EXPIRED" || state === "ERROR") container = undefined; // too old (24 h), or it can never be posted; start again
     }
 
-    if (!container) container = await this.createContainer(req);
+    if (!container) {
+      container = await this.createContainer(req);
+      await req.saveProgress?.(container);
+    }
     const made = container;
     try {
       return await this.finish(req, made);
@@ -123,7 +126,7 @@ export class InstagramGraphAdapter implements PublishAdapter {
   }
 
   private async createContainer(req: PublishRequest): Promise<string> {
-    const params: Record<string, string> = { media_type: "REELS", video_url: req.videoUrl, caption: req.caption };
+    const params: Record<string, string> = { media_type: "REELS", video_url: req.videoUrl, ...(req.caption ? { caption: req.caption } : {}) };
     // MANUAL: the founder decides in the app when a trial reel goes out to followers.
     if (req.trial) params.trial_params = JSON.stringify({ graduation_strategy: "MANUAL" });
     const r = await this.call<{ id?: string }>(req.account.accessToken, "POST", `${req.account.externalId}/media`, params);
@@ -154,7 +157,7 @@ export class InstagramGraphAdapter implements PublishAdapter {
     throw new PublishError("Instagram is still processing the video.", { retryable: true, resumeToken: id });
   }
 
-  /** The container says PUBLISHED but we never saw the id: find the post by its caption among the latest. */
+  /** The container says PUBLISHED but we never saw the id: find the post by its caption among the latest. Without a caption, only when just one post can be it. */
   private async findPublished(req: PublishRequest): Promise<PublishResult> {
     const r = await this.call<{ data?: { id: string; caption?: string; timestamp?: string; permalink?: string }[] }>(
       req.account.accessToken,
@@ -164,7 +167,8 @@ export class InstagramGraphAdapter implements PublishAdapter {
     );
     if (!r.ok) throw this.fail(r, { resumeToken: req.resumeToken });
     const dayAgo = this.now().getTime() - 24 * 3600_000;
-    const match = (r.body.data ?? []).find((m) => m.caption === req.caption && (!m.timestamp || Date.parse(m.timestamp) >= dayAgo));
+    const matches = (r.body.data ?? []).filter((m) => (m.caption ?? "") === req.caption && (!m.timestamp || Date.parse(m.timestamp) >= dayAgo));
+    const match = req.caption || matches.length === 1 ? matches[0] : undefined;
     if (!match) {
       // Never guess: posting again could make a duplicate. A person looks.
       throw new PublishError("Instagram says this video was posted, but we could not find it. Check the account before posting again.");

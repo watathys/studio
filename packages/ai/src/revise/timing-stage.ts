@@ -137,7 +137,7 @@ export async function timingStage(args: { project: ReviseProject; list: ShotList
     }));
   } catch (e) {
     if (!(e instanceof GenerationError)) throw e;
-    result.skipped.push(...notes.map((n) => ({ note_id: n.id, reason: `The cuts could not be moved within the editing rules: ${e.problems[0] ?? "unknown problem"}` })));
+    result.skipped.push(...notes.map((n) => ({ note_id: n.id, reason: "The cut could not be moved there without making a scene too short or too long." })));
     return result;
   }
   result.skipped.push(...value.skipped);

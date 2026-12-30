@@ -9,7 +9,7 @@ Hand-made 3D sets with crisp ink lines, warm practical lamps and a soft film gra
 - Faces stay neutral unless the line gives a reason. Listeners react to an EVENT, on the event: the shot after the punch word.
 - People never freeze: even a held pose sways, breathes and blinks. Voice-over is narration: on-screen people act, their mouths do not move.
 - Held things go in \`holds\` (coffee_cup, bottle, bowl, phone, card, cash, marker). Use pose \`chest\` or \`present\` while holding; \`present\` holds it out in both hands.
-- People stand. They do not sit, walk or turn their backs.
+- People stand, and do not walk or turn their backs. They sit or lie only in a place drawn for this video that says so.
 - Stand people where the set's description says there is floor: behind a counter, beside a desk. The plan moves anyone who would stand inside furniture.
 
 ## Camera

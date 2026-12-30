@@ -26,6 +26,10 @@ export function applyShotPatch(shot: Shot, ops: PatchOp[]): { shot: Shot } | { p
       problems.push(`${op.op} ${op.path}: /${keys[0]} cannot be changed by a patch.`);
       continue;
     }
+    if (keys[0] === "footage" && (op.op !== "remove" || keys.length > 1)) {
+      problems.push(`${op.op} ${op.path}: film of the website can only be taken out of a shot (remove /footage).`);
+      continue;
+    }
     // Walk to the parent of the last key.
     let parent: unknown = root;
     let ok = true;

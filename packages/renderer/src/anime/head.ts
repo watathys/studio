@@ -128,6 +128,7 @@ export function animeHead(s: FigureSpec, look: FigureLook, st: FigureState): Hea
   return {
     ...(hangs ? { behind: locks.back } : {}),
     eyes: eyes.map(([p]) => p),
+    at: { x: 0, y: cy, kx: rx / 100, ky: ry / 125 },
     face: [...face, ...glasses],
     shapes: [
       ...(hangs ? [] : locks.back), ...(covered ? [] : [-1, 1].filter((k) => k !== turn).map((k) => oval(k * rx, cy + 12, 9, 15, s.skin))), skull,

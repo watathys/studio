@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { videoPath, type HookLetter, type QaFlag, type QaJobPayload, type QaJobResult } from "@lore/shared";
+import { picturesPerFrame } from "@lore/renderer/timeline";
+import { FPS, videoPath, type HookLetter, type QaFlag, type QaJobPayload, type QaJobResult } from "@lore/shared";
 import { assembleVideo } from "../render/assemble";
 import { grayFrames, probeVideo } from "../render/media";
 import { produceClips, rowsOf, type RenderDeps } from "../render/produce";
@@ -21,7 +22,7 @@ async function scanUnit(session: Session, unit: Unit, first: Set<string>, deps: 
   }
   const frames: Uint8Array[] = [];
   for await (const f of grayFrames(file)) frames.push(f);
-  const flags = scanFrames(frames, { first: first.has(unit.shotId) });
+  const flags = scanFrames(frames, { first: first.has(unit.shotId), fps: FPS * picturesPerFrame(session.list) });
   if (frames.length !== unit.frames) flags.push({ check: "length", message: `the clip has ${frames.length} frames, expected ${unit.frames}` });
   return flags;
 }

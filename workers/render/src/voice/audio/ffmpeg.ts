@@ -120,3 +120,15 @@ export async function timeStretch(channels: readonly Float32Array[], tempo: numb
   const out = toFloats(await runFfmpeg([...raw, "-i", "pipe:0", "-af", `atempo=${tempo.toFixed(6)}`, ...raw], Buffer.from(woven.buffer)));
   return channels.map((_, ch) => Float32Array.from({ length: Math.floor(out.length / count) }, (_, i) => out[i * count + ch]!));
 }
+
+/** An area of a frame: the middle and the size, as parts of the frame (0..1). */
+export type FrameArea = { x: number; y: number; w: number; h: number };
+
+/** One frame of a video (a path or an https address) as a JPEG, with a red box around `area`. */
+export async function frameJpeg(video: string, seconds: number, area: FrameArea | null): Promise<Buffer> {
+  const part = (n: number) => Math.max(0, Math.min(1, n)).toFixed(4);
+  const box = area
+    ? ["-vf", `drawbox=x=iw*${part(area.x - area.w / 2)}:y=ih*${part(area.y - area.h / 2)}:w=iw*${part(area.w)}:h=ih*${part(area.h)}:color=red:t=4`]
+    : [];
+  return runFfmpeg(["-ss", Math.max(0, seconds).toFixed(3), "-i", video, "-frames:v", "1", ...box, "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe"]);
+}

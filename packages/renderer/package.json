@@ -11,7 +11,8 @@
     "./review": "./src/review.ts",
     "./samples": "./src/samples/index.ts",
     "./changes": "./src/changes.ts",
-    "./style-data": "./src/style-data.ts"
+    "./style-data": "./src/style-data.ts",
+    "./spec-ad": "./src/spec-ad/build.ts"
   },
   "scripts": {
     "studio": "remotion studio src/entry.ts",

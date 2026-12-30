@@ -4,19 +4,17 @@ import { TopBar } from "@/components/app/top-bar";
 import { PageTransition } from "@/components/page-transition";
 import { listBrands } from "@/lib/brands/data";
 import { createClient } from "@/lib/supabase/server";
+import { viewer } from "@/lib/supabase/viewer";
 
 /** The app around one business: business switcher and its sections on the left (desktop) or as tabs (phone). */
 export default async function ShellLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const rows = user ? await listBrands(supabase) : [];
-  const brands: BrandSummary[] = rows.map(({ brand, inReview, needsYou }) => ({
+  const user = await viewer();
+  const rows = user ? await listBrands(await createClient()) : [];
+  const brands: BrandSummary[] = rows.map(({ brand, waiting }) => ({
     id: brand.id,
     name: brand.name,
     source: sourceLabel(brand),
-    waiting: inReview + needsYou,
+    waiting,
   }));
 
   return (

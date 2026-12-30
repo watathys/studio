@@ -1,7 +1,7 @@
 import { monthStart } from "../calendar/time";
 import { computeReportStats } from "../report/stats";
 import type { BrandAi } from "./ai";
-import { BrandError } from "./week";
+import { BrandError } from "./errors";
 import type { ReportStore } from "./store";
 
 export type ReportDeps = { store: ReportStore; ai: BrandAi };
@@ -20,7 +20,7 @@ export async function makeReport(deps: ReportDeps, input: { brandId: string; mon
   if (!brief) throw new BrandError("Approve the Brand Brief first.");
 
   const { planned, posts } = await store.loadMonth(brand.id, input.month);
-  const followers = await store.followerRange(brand.social_account_id, input.month);
+  const followers = await store.followerRange(brand.id, input.month);
   const stats = computeReportStats({ period: input.month, planned, posts, followers });
 
   let narrative = null;

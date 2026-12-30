@@ -19,7 +19,7 @@ type Props = {
 };
 
 /**
- * The five opening lines to pick from. Each line is its own text: click into it to change the words in place (that
+ * The opening lines to pick from, up to five. Each line is its own text: click into it to change the words in place (that
  * also picks it). The picked one can put text on screen over the first frame, off by default; the hook's own
  * suggestion is the hint.
  */

@@ -2,7 +2,11 @@
 // stand, where the camera may go, where the sign board is). Pure data: no three.js, so the catalog, planner and hit map
 // can use it in Node. Coordinates are set-local metres: x to the right, z towards the camera (the back wall is at
 // negative z), y up. places/podium.ts builds the matching geometry at ORIGIN[place].
+import type { MadePlace } from "../made/stage";
+
 export type PlaceId = "tire" | "street" | "attic" | "apt" | "office" | "vc" | "stage" | "hq";
+/** A place drawn for one video. */
+export type MadeId = `made:${string}`;
 export type V3 = [number, number, number];
 type Range = [number, number];
 
@@ -12,7 +16,11 @@ export const PLACE_X: Record<PlaceId, number> = { tire: 4000, street: 4400, atti
 export interface SetDef {
   id: string;
   description: string;
-  place: PlaceId;
+  place: PlaceId | MadeId;
+  /** the middle of its floor, along x in the world */
+  at: number;
+  /** drawn for this video (made/stage.ts) */
+  made?: MadePlace;
   indoor: boolean;
   /** where cast may stand */
   stage: { x: Range; z: Range };
@@ -30,7 +38,7 @@ export interface SetDef {
   board: { at: V3; facing: [number, number]; size: [number, number] } | null;
 }
 
-const set = (o: SetDef): SetDef => o;
+const set = (o: Omit<SetDef, "at"> & { place: PlaceId }): SetDef => ({ ...o, at: PLACE_X[o.place] });
 
 export const SET_DEFS: SetDef[] = [
   set({

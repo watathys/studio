@@ -60,8 +60,9 @@ export function qualityFor(resolution: Resolution): ClipJob["quality"] {
 
 export const audioBitrateFor = (resolution: Resolution) => (resolution === "540x960" ? "192k" : "256k");
 
-export const clipJobFor = (s: Session, unit: Unit, out: string): ClipJob => ({
+export const clipJobFor = (s: Session, unit: Unit, out: string, footageUrls?: Record<string, string>): ClipJob => ({
   list: s.list,
+  footageUrls,
   hook: unit.hook,
   from: unit.from,
   to: unit.to,

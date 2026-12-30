@@ -1,5 +1,7 @@
 import {
   PRO_RESOLUTION,
+  type FilmLook,
+  type FilmWork,
   type HookLetter,
   type JobProgress,
   type QaJobResult,
@@ -8,30 +10,47 @@ import {
 } from "@lore/shared";
 
 export type ProjectStatus = "planning" | "rendering" | "qa" | "ready" | "failed";
-export type StepJobType = "sound" | "notify";
+export type StepJobType = "sound" | "notify" | "qa";
 
 /** The tables the pipeline touches. Tests use a fake. */
 export interface PipelineStore {
   loadProject(projectId: string): Promise<{ styleKind: "2d" | "3d"; styleVersionId: string | null; plan: "free" | "pro" | "agency" }>;
   latestVersion(projectId: string): Promise<number>;
-  /** The hooks this version of the shot list has (A, B, C... 1 to 5 of them). */
+  /** The hooks this version of the shot list has (A, B, C... 1 to 5 of them). A film has only the one it was built with. */
   hookLetters(projectId: string, version: number): Promise<HookLetter[]>;
+  /** For a brand's video: the one hook its founder chose. Null for any other project, which gets a draft of every hook. */
+  chosenHook(projectId: string): Promise<HookLetter | null>;
   setProjectStatus(projectId: string, status: ProjectStatus): Promise<void>;
+  /** What is known about films of this project (see "@lore/shared" film.ts). */
+  filmFacts(projectId: string): Promise<{
+    /** The look its style is built in. */
+    look: FilmLook;
+    /** The newest version, 0 before the first. */
+    version: number;
+    /** The film it is, if it is one. */
+    film: { look: FilmLook; hook: HookLetter } | null;
+    /** It is a spec ad: the only kind of video that is still drawn from its shot list. */
+    specAd: boolean;
+    /** The newest render was a film that was never finished, so the newest version is not what was asked for. */
+    buildFailed: boolean;
+  }>;
   /** Creates one `renders` row per hook (status queued) and returns their ids. */
   createRenders(projectId: string, version: number, kind: "draft" | "final", hooks: HookLetter[]): Promise<Partial<Record<HookLetter, string>>>;
   /** A job for the render worker to claim. */
   queueJob(projectId: string, type: "render" | "qa", payload: Record<string, unknown>): Promise<string>;
   getJob(jobId: string): Promise<{ status: "queued" | "running" | "succeeded" | "failed" | "canceled"; result: unknown; progress: JobProgress | null } | null>;
-  /** A job that Trigger.dev itself runs (sound, notify): created running, so the page shows it. */
+  /** A job that Trigger.dev itself runs (sound, notify), or a check the film builder already did: created running, so the page shows it. */
   startStepJob(projectId: string, type: StepJobType, payload: Record<string, unknown>): Promise<string>;
   finishStepJob(jobId: string, outcome: { status: "succeeded"; result: unknown } | { status: "failed"; error: string }): Promise<void>;
+  /** Takes the plan job the voice step queued and ends it. "skipped": another run has it. "superseded": a newer recording has its own. */
+  closePlanJob(jobId: string): Promise<"done" | "skipped" | "superseded">;
   /** Ends a job nobody claimed. */
   cancelQueuedJob(jobId: string, message: string): Promise<void>;
 }
 
 export interface PipelineSteps {
-  /** Runs the plan job. Throws if planning failed. */
-  plan(planJobId: string): Promise<"done" | "skipped" | "superseded">;
+  /** Pictures of the client's product, for a film that shows it. Never throws. */
+  pictures(projectId: string): Promise<void>;
   /** Throws if the sound step failed; returns "skipped" when the sound library is empty. */
   sound(projectId: string): Promise<{ status: "done" | "skipped"; note?: string }>;
   notify(projectId: string, info: { flagged: number }): Promise<unknown>;
@@ -103,20 +122,41 @@ async function tracked<T>(deps: PipelineDeps, projectId: string, type: StepJobTy
 const countFlags = (qa: QaJobResult | null) =>
   qa ? qa.remaining.length + Object.values(qa.videos).reduce((n, flags) => n + (flags?.length ?? 0), 0) : 0;
 
+/** What the film builder's own check still found, kept as the quality check of this video, so every page reads it the same way. */
+async function recordFilmCheck(deps: PipelineDeps, projectId: string, kind: "draft" | "final", hook: HookLetter, version: number, render: RenderJobResult): Promise<QaJobResult> {
+  const result: QaJobResult = { remaining: [], fixed: [], videos: { [hook]: render.flags ?? [] } };
+  const id = await deps.store.startStepJob(projectId, "qa", { kind, version });
+  await deps.store.finishStepJob(id, { status: "succeeded", result });
+  return result;
+}
+
+/** Hands a film to the builder on the render worker and waits for it. It draws, scores and checks the whole film itself. */
+async function makeFilm(deps: PipelineDeps, projectId: string, version: number, film: FilmWork): Promise<{ render: RenderJobResult; qa: QaJobResult }> {
+  const { store } = deps;
+  const project = await store.loadProject(projectId);
+  await store.setProjectStatus(projectId, "rendering");
+  const jobId = await store.queueJob(projectId, "render", { kind: "draft", version, style_kind: "3d", style_version_id: project.styleVersionId, resolution: "540x960", renders: {}, film });
+  deps.log?.(`film queued: ${film.do}`, { jobId, version });
+  const render = await waitForJob<RenderJobResult>(jobId, "film", deps);
+  return { render, qa: await recordFilmCheck(deps, projectId, "draft", film.hook, version, render) };
+}
+
 /** Queues a render job, waits for it, then queues and waits for its QA. Shared by the draft and the final. */
 async function renderAndCheck(
   deps: PipelineDeps,
-  args: { projectId: string; kind: "draft" | "final"; resolution: Resolution; hooks: HookLetter[]; version: number },
+  args: { projectId: string; kind: "draft" | "final"; resolution: Resolution; hooks: HookLetter[]; version: number; film?: { look: FilmLook; hook: HookLetter } | null },
 ): Promise<{ render: RenderJobResult; qa: QaJobResult | null }> {
   const { store } = deps;
   const project = await store.loadProject(args.projectId);
+  const film = args.film ? { do: "final", ...args.film } : undefined;
   const renders = await store.createRenders(args.projectId, args.version, args.kind, args.hooks);
   const common = { version: args.version, style_kind: project.styleKind, style_version_id: project.styleVersionId };
 
   await store.setProjectStatus(args.projectId, "rendering");
-  const renderJobId = await store.queueJob(args.projectId, "render", { kind: args.kind, ...common, resolution: args.resolution, renders });
+  const renderJobId = await store.queueJob(args.projectId, "render", { kind: args.kind, ...common, resolution: args.resolution, renders, ...(film ? { film } : {}) });
   deps.log?.(`${args.kind} render queued`, { renderJobId });
   const render = await waitForJob<RenderJobResult>(renderJobId, `${args.kind} render`, deps);
+  if (args.film) return { render, qa: await recordFilmCheck(deps, args.projectId, args.kind, args.film.hook, args.version, render) };
 
   await store.setProjectStatus(args.projectId, "qa");
   let qa: QaJobResult | null = null;
@@ -130,39 +170,78 @@ async function renderAndCheck(
   return { render, qa };
 }
 
+type ToMake = { version: number; work: FilmWork } | "spec ad" | "nothing";
+
+/** What this run has to make. Every narrated video is a film; one from before films becomes one. */
+async function toMake({ projectId, planJobId, noteIds = [] }: PipelineInput, store: PipelineStore): Promise<ToMake> {
+  const now = await store.filmFacts(projectId);
+  if (now.specAd) return "spec ad";
+  const version = now.version + 1;
+  if (now.film && noteIds.length) return { version, work: { do: "revise", ...now.film, from_version: now.version, note_ids: noteIds } };
+  if (now.film && !planJobId && !now.buildFailed) return "nothing";
+  return { version, work: { do: "build", look: now.look, hook: (await store.chosenHook(projectId)) ?? "A", note_ids: noteIds } };
+}
+
+export type PipelineInput = {
+  projectId: string;
+  /** The voice was just recorded: make a new film from it. */
+  planJobId?: string | undefined;
+  /** Notes on the newest version, to work into the next one. */
+  noteIds?: string[] | undefined;
+};
+
 /**
- * The whole pipeline after the voice is made: plan > sound > render draft > qa > notify.
+ * Everything after the voice. A narrated video is a film: build (or change) > notify. A spec ad is drawn from its saved
+ * shot list: sound > render draft > qa > notify.
  * Each step has a `jobs` row (and the render has `renders` rows) that the page watches through Realtime.
  * Any failed step sets the project to `failed` and rethrows, so the run shows why.
  */
-export async function runPipeline(input: { projectId: string; planJobId?: string | undefined }, deps: PipelineDeps): Promise<PipelineResult> {
+export async function runPipeline(input: PipelineInput, deps: PipelineDeps): Promise<PipelineResult> {
   const { store, steps } = deps;
   const { projectId } = input;
   try {
+    const make = await toMake(input, store);
     if (input.planJobId) {
       await store.setProjectStatus(projectId, "planning");
-      const planned = await steps.plan(input.planJobId);
-      if (planned !== "done") return { status: "stopped", reason: planned };
+      // A film is planned by whoever builds it. The row still says which recording this run belongs to.
+      const claimed = await store.closePlanJob(input.planJobId);
+      if (claimed !== "done") return { status: "stopped", reason: claimed };
+    }
+    if (make === "nothing") {
+      // The film is there already: only its last step had not been written down.
+      return await ready(deps, projectId, { version: await store.latestVersion(projectId), flagged: 0, silent: false, soundSkipped: false });
+    }
+    if (make !== "spec ad") {
+      if (make.work.do === "build") await steps.pictures(projectId);
+      const { render, qa } = await makeFilm(deps, projectId, make.version, make.work);
+      return await ready(deps, projectId, { version: make.version, flagged: countFlags(qa), silent: render.silent, soundSkipped: false });
     }
 
     const sound = await tracked(deps, projectId, "sound", {}, () => steps.sound(projectId));
     if (sound.status === "skipped") deps.log?.("sound skipped", { note: sound.note });
 
     const version = await store.latestVersion(projectId);
-    const { render, qa } = await renderAndCheck(deps, { projectId, kind: "draft", resolution: "540x960", hooks: await store.hookLetters(projectId, version), version });
-
-    const flagged = countFlags(qa);
-    await store.setProjectStatus(projectId, "ready");
-    try {
-      await tracked(deps, projectId, "notify", { flagged }, () => steps.notify(projectId, { flagged }));
-    } catch (e) {
-      deps.log?.("the draft is ready but the notification failed", { error: e instanceof Error ? e.message : String(e) });
-    }
-    return { status: "ready", version, flagged, silent: render.silent, soundSkipped: sound.status === "skipped" };
+    const have = await store.hookLetters(projectId, version);
+    const chosen = await store.chosenHook(projectId);
+    const hooks = chosen && have.includes(chosen) ? [chosen] : have;
+    const { render, qa } = await renderAndCheck(deps, { projectId, kind: "draft", resolution: "540x960", hooks, version });
+    return await ready(deps, projectId, { version, flagged: countFlags(qa), silent: render.silent, soundSkipped: sound.status === "skipped" });
   } catch (e) {
     await store.setProjectStatus(projectId, "failed").catch(() => undefined);
     throw e;
   }
+}
+
+/** The draft can be watched: says so, and tells the owner. */
+async function ready(deps: PipelineDeps, projectId: string, made: Omit<Extract<PipelineResult, { status: "ready" }>, "status">): Promise<PipelineResult> {
+  const { flagged } = made;
+  await deps.store.setProjectStatus(projectId, "ready");
+  try {
+    await tracked(deps, projectId, "notify", { flagged }, () => deps.steps.notify(projectId, { flagged }));
+  } catch (e) {
+    deps.log?.("the draft is ready but the notification failed", { error: e instanceof Error ? e.message : String(e) });
+  }
+  return { status: "ready", ...made };
 }
 
 /** A final render of the latest shot list: 1080 x 1920, or 1440 x 2560 on Pro and Agency. */
@@ -178,9 +257,10 @@ export async function runFinal(
 
   try {
     const version = await store.latestVersion(input.projectId);
+    const { film } = await store.filmFacts(input.projectId);
     const have = await store.hookLetters(input.projectId, version);
     const asked = input.hooks?.filter((h) => have.includes(h));
-    const { qa } = await renderAndCheck(deps, { projectId: input.projectId, kind: "final", resolution, hooks: asked?.length ? asked : have, version });
+    const { qa } = await renderAndCheck(deps, { projectId: input.projectId, kind: "final", resolution, hooks: asked?.length ? asked : have, version, film });
     await store.setProjectStatus(input.projectId, "ready");
     return { version, flagged: countFlags(qa), resolution };
   } catch (e) {

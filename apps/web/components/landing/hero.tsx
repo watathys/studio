@@ -3,9 +3,9 @@ import { HeroHeadline } from "@/components/landing/hero-headline";
 import { HeroScene } from "@/components/landing/hero-scene";
 import { SourceBox } from "@/components/landing/source-box";
 
-// A real Ink Mill render from our own renderer; NEXT_PUBLIC_DEMO_VIDEO_URL replaces it with the brand demo reel.
-const FALLBACK_REEL = "/landing/ink-mill-reel.mp4";
-const FALLBACK_POSTER = "/landing/ink-mill-reel.jpg";
+// A real story video we made for Junbi, a study app; NEXT_PUBLIC_DEMO_VIDEO_URL replaces it.
+const FALLBACK_REEL = "/landing/junbi-story.mp4";
+const FALLBACK_POSTER = "/landing/junbi-story.jpg";
 
 export function Hero({ demoVideoUrl }: { demoVideoUrl?: string }) {
   return (
@@ -17,8 +17,8 @@ export function Hero({ demoVideoUrl }: { demoVideoUrl?: string }) {
           <HeroHeadline />
           <Enter delay={0.55}>
             <p className="mt-7 max-w-[33rem] text-lg leading-relaxed text-ink-secondary sm:text-xl">
-              Paste your GitHub repo or website. Lore Studio reads what you built, writes your brief, and makes
-              short animated videos about it every week. Nothing posts until you approve it.
+              Lore Studio writes and animates short stories for people who are scrolling, not shopping. Near the
+              end, your product gets one quick mention. Nothing posts until you approve it.
             </p>
           </Enter>
           <Enter delay={0.65} className="mt-9">

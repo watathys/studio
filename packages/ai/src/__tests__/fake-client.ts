@@ -9,12 +9,21 @@ type Reply = {
   content?: Anthropic.ContentBlock[];
 };
 
-/** A scripted ModelClient: each call returns the next reply and records the request. */
-export function fakeClient(replies: Reply[]) {
+/**
+ * A scripted ModelClient: each call returns the next reply and records the request. The planner's casting call is kept
+ * apart: it gets `casting`, or fails (which a plan survives) when a test does not care about it.
+ */
+export function fakeClient(replies: Reply[], casting?: unknown) {
   const calls: Anthropic.MessageCreateParamsNonStreaming[] = [];
+  const castings: Anthropic.MessageCreateParamsNonStreaming[] = [];
   const client: ModelClient = {
     messages: {
       async create(params) {
+        if (JSON.stringify(params.tools).includes("submit_casting")) {
+          castings.push(structuredClone(params));
+          if (!casting) throw new Error("no casting in this test");
+          return { id: "m", type: "message", role: "assistant", model: "x", stop_reason: "tool_use", content: [{ type: "tool_use", id: "tu_cast", name: "submit_casting", input: casting }] } as unknown as Anthropic.Message;
+        }
         calls.push(structuredClone(params));
         const reply = replies[calls.length - 1];
         if (!reply) throw new Error("fake client ran out of replies");
@@ -33,7 +42,7 @@ export function fakeClient(replies: Reply[]) {
       },
     },
   };
-  return { client, calls };
+  return { client, calls, castings };
 }
 
 export const searchResult = (...urls: string[]) =>

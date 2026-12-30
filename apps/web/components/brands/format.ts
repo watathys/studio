@@ -19,3 +19,6 @@ export function sourceLabel(brand: { source_kind: string; github_repo: string | 
   if (brand.source_kind === "github") return brand.github_repo ?? "GitHub";
   return brand.source_url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 }
+
+/** `1 video`, `3 videos`. */
+export const countOf = (n: number, one: string, many = `${one}s`): string => `${number(n)} ${n === 1 ? one : many}`;

@@ -4,13 +4,17 @@ import type { ShotList } from "@lore/shared";
 import type { Planner } from "./hitmap";
 import { buildFlatPlan, flatScenePlan, type FlatStyle } from "./flat/plan";
 import { buildPlan as buildLanternPlan, scenePlanOf } from "./lantern-pro/plan";
+import { STYLE as PAPER_CUTOUT } from "./cutout/style";
 import { STYLE as EXISTENTIAL } from "./existential/style";
+import { STYLE as FOLK_ART } from "./folk-art/style";
 import { STYLE as IMPASTO } from "./impasto/style";
+import { STYLE as LIGHT_PAINTING } from "./light-painting/style";
 import { STYLE as MID_CENTURY } from "./midcentury/style";
 import { STYLE as RETRO_ANIME } from "./anime/style";
 import { buildPaperPlan, paperScenePlan } from "./paper/plan";
 import { PEOPLE as PAPER_PEOPLE } from "./paper/style";
 import { STYLE as RUBBER_HOSE } from "./rubberhose/style";
+import { specAdScenePlan } from "./spec-ad/plan";
 import { STYLE as STICK_FIGURE } from "./stick/style";
 import { STYLE as WATERCOLOR } from "./watercolor/style";
 import { STYLE as WOODBLOCK } from "./woodblock/style";
@@ -39,6 +43,10 @@ const PLANNERS: Record<string, Planner> = {
   watercolor: flat(WATERCOLOR),
   "retro-anime": flat(RETRO_ANIME),
   woodblock: flat(WOODBLOCK),
+  "folk-art": flat(FOLK_ART),
+  "light-painting": flat(LIGHT_PAINTING),
+  "paper-cutout": flat(PAPER_CUTOUT),
+  "spec-ad": { slug: "spec-ad", plan: (list, hook) => specAdScenePlan(list, hook, NoScene) },
 };
 
 /** The planner of the style a list was planned in. */

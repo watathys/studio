@@ -9,14 +9,14 @@ import { FakeStore } from "../../render/__tests__/fakes";
 describe("readConfig", () => {
   it("has sane defaults", () => {
     const c = readConfig([], {});
-    expect(c).toMatchObject({ slots: 1, styleKinds: ["2d", "3d"], types: ["render", "qa"], idleExitS: 0, pollS: 3, gl: "angle", cacheGb: 20 });
+    expect(c).toMatchObject({ slots: 2, styleKinds: ["2d", "3d"], types: ["render", "qa"], idleExitS: 0, pollS: 3, gl: "angle", cacheGb: 20 });
     expect(c.concurrency).toBeGreaterThanOrEqual(1);
     expect(c.workerId).toContain(String(process.pid));
   });
 
   it("reads the environment, and flags win over it", () => {
-    const env = { RENDER_JOBS: "2", RENDER_CONCURRENCY: "6", RENDER_STYLE_KINDS: "3d", RENDER_GL: "swangle", RENDER_EXIT_WHEN_IDLE_S: "90" };
-    expect(readConfig([], env)).toMatchObject({ slots: 2, concurrency: 6, styleKinds: ["3d"], gl: "swangle", idleExitS: 90 });
+    const env = { RENDER_JOBS: "3", RENDER_CONCURRENCY: "6", RENDER_STYLE_KINDS: "3d", RENDER_GL: "swangle", RENDER_EXIT_WHEN_IDLE_S: "90" };
+    expect(readConfig([], env)).toMatchObject({ slots: 3, concurrency: 6, styleKinds: ["3d"], gl: "swangle", idleExitS: 90 });
     expect(readConfig(["--jobs", "1", "--concurrency", "3", "--style-kinds", "2d,3d", "--gl", "egl", "--exit-when-idle", "0", "--worker-id", "mac"], env)).toMatchObject({
       slots: 1, concurrency: 3, styleKinds: ["2d", "3d"], gl: "egl", idleExitS: 0, workerId: "mac",
     });

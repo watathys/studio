@@ -1,4 +1,8 @@
-// "Apply notes": turns the user's review notes into the next shot list version (Claude returns JSON patches).
-export { reviseShotList, applyRevision, describeNote, revisePrompt, RevisionSchema, type Revision } from "./src/revise/revise-shot-list";
-export { runReviseJob } from "./src/revise/run-revise-job";
-export type { ReviseJobOutcome, ReviseNote, ReviseProject, ReviseResult, ReviseStore } from "./src/revise/types";
+// "Regenerate": works the user's notes into the next shot list version (Claude returns JSON, never code).
+export { applyRevision, revisePrompt, RevisionSchema, shotStage, type Revision } from "./src/revise/revise-shot-list";
+export { describeNote } from "./src/revise/context";
+export { reviseNotes } from "./src/revise/revise-notes";
+export { ReviseError, runReviseJob, type ReviseJobDeps } from "./src/revise/run-revise-job";
+export { lineSpans } from "./src/revise/script-locate";
+export { DELIVERIES } from "./src/revise/types";
+export type { Delivery, LineEdit, RedrawCount, RespokenPart, ReviseDeps, ReviseJobOutcome, ReviseNote, ReviseProject, ReviseResult, ReviseStore, ReviseVoice, StageResult } from "./src/revise/types";
