@@ -28,7 +28,7 @@ export const PACE_RULES: Readonly<Record<Pace, PaceRules>> = {
 };
 
 /** The peaceful styles. Every other style is lively, until a topic says otherwise. */
-export const CALM_STYLES: readonly string[] = ["existential", "rubber-hose", "watercolor", "paper-pop-up", "light-painting", "paper-cutout"];
+export const CALM_STYLES: readonly string[] = ["existential", "rubber-hose", "watercolor", "paper-pop-up", "light-painting", "paper-cutout", "paper-diorama"];
 
 /** A style's own pace. */
 export const paceOf = (style: string | undefined): Pace => (style && CALM_STYLES.includes(style) ? "calm" : "lively");

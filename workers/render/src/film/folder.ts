@@ -6,12 +6,23 @@ import path from "node:path";
 import type { FilmLook } from "@lore/shared";
 import { run } from "../render/media";
 import { exists } from "./files";
-import { kitDir, type FilmPaths } from "./paths";
+import { CRAFT, KIT_DIR, lookDir, WAYS_DIR, type Craft, type FilmPaths } from "./paths";
 import type { FilmTools } from "./tools";
 
 /** Not part of the source: installed, made again, or only useful during the build. */
 const NOT_SOURCE = ["node_modules", "tmp", "lookdev", "out", ".claude", "probe.txt"];
-const KIT_PARTS = ["src", "audio", "scripts", "public", "example", "GUIDE.md", "LICENSE", "package.json", "tsconfig.json", "remotion.config.ts"];
+const KIT_PARTS = ["src", "audio", "scripts", "public", "example", "GUIDE.md", "CHANGES.md", "LICENSE", "package.json", "tsconfig.json", "remotion.config.ts"];
+/** What a craft has no use for: less to read, and nothing of another style to copy from. */
+const NOT_NEEDED: Record<Craft, readonly string[]> = { "3d": ["src/flat"], flat: ["src/engine", "src/films/film", "example"], book: ["src/engine", "src/films/film", "example"], light: ["src/engine", "src/films/film", "example"], diorama: ["src/engine", "src/films/film", "example"] };
+/** The cheat sheet is not one of them: it describes the engine, and an older film keeps its own. */
+const ALWAYS_TODAY = ["scripts", "GUIDE.md", "CHANGES.md"];
+/** How to design for a style, and how its craft works: beside the guide in the folder, not between the code. */
+const LOOK_NOTES = "LOOK.md";
+const CRAFT_NOTES = "DRAWING.md";
+const CHEATSHEET = "CHEATSHEET.md";
+/** A drawn style's small finished film: the thing to replace, and a copy to look things up in. */
+const SAMPLE = "sample";
+const NOT_CODE = [LOOK_NOTES, CHEATSHEET, SAMPLE];
 const WORK_DIRS = ["voice/takes", "assets", "feedback", "out", "tmp/home", "lookdev/jobs", "lookdev/done", "lookdev/out", "src/films/film"];
 const MIN_FREE_BYTES = 6 * 1024 ** 3;
 
@@ -47,13 +58,36 @@ async function finishFolder(work: string, tools: FilmTools): Promise<void> {
   await run("/bin/cp", ["-c", "-R", tools.modules, path.join(work, "node_modules")]);
 }
 
-/** A new folder from the kit. */
+const copyCraft = (work: string, craft: Craft): Promise<void> => fs.copyFile(path.join(WAYS_DIR, craft, CRAFT_NOTES), path.join(work, CRAFT_NOTES));
+const copyNotes = (work: string, look: FilmLook): Promise<void> => fs.copyFile(path.join(lookDir(look), LOOK_NOTES), path.join(work, LOOK_NOTES));
+
+/** One sheet with every tool: the craft's, the style's own, and the sound. */
+async function writeCheatsheet(work: string, look: FilmLook): Promise<void> {
+  const own = path.join(lookDir(look), CHEATSHEET);
+  const parts = [path.join(WAYS_DIR, CRAFT[look], CHEATSHEET), ...((await exists(own)) ? [own] : []), path.join(WAYS_DIR, "SOUND.md")];
+  const texts = await Promise.all(parts.map((p) => fs.readFile(p, "utf8")));
+  await fs.writeFile(path.join(work, CHEATSHEET), texts.map((t) => t.trim()).join("\n\n") + "\n");
+}
+
+/** The style's own small film, for the crafts that have one. */
+async function copySample(work: string, look: FilmLook): Promise<void> {
+  const from = path.join(lookDir(look), SAMPLE);
+  if (!(await exists(from))) return;
+  for (const to of ["src/films/film", "example/film"]) await fs.cp(from, path.join(work, to), { recursive: true });
+}
+
+/** A new folder from the kit, in the style that was picked. */
 export async function newFolder(paths: FilmPaths, look: FilmLook, tools: FilmTools): Promise<void> {
   await roomFor(paths);
   await fs.rm(paths.work, { recursive: true, force: true });
   await fs.mkdir(paths.work, { recursive: true });
-  const kit = kitDir(look);
-  for (const part of KIT_PARTS) await fs.cp(path.join(kit, part), path.join(paths.work, part), { recursive: true });
+  for (const part of KIT_PARTS) await fs.cp(path.join(KIT_DIR, part), path.join(paths.work, part), { recursive: true });
+  for (const part of NOT_NEEDED[CRAFT[look]]) await fs.rm(path.join(paths.work, part), { recursive: true, force: true });
+  await fs.cp(lookDir(look), path.join(paths.work, "src/look"), { recursive: true, filter: (from) => !NOT_CODE.includes(path.basename(from)) });
+  await copySample(paths.work, look);
+  await writeCheatsheet(paths.work, look);
+  await copyCraft(paths.work, CRAFT[look]);
+  await copyNotes(paths.work, look);
   await finishFolder(paths.work, tools);
 }
 
@@ -64,7 +98,11 @@ export async function openArchive(paths: FilmPaths, archive: string, look: FilmL
   await fs.mkdir(paths.work, { recursive: true });
   await run("/usr/bin/tar", ["-xzf", archive, "-C", paths.work]);
   // The tools and the rules are always today's, so a rule we fixed holds for changes to older films too.
-  for (const part of ["scripts", "GUIDE.md"]) await fs.cp(path.join(kitDir(look), part), path.join(paths.work, part), { recursive: true, force: true });
+  for (const part of ALWAYS_TODAY) await fs.cp(path.join(KIT_DIR, part), path.join(paths.work, part), { recursive: true, force: true });
+  // A film from before its style was redrawn stays what it was: it keeps its own words about the style.
+  const craft: Craft = (await exists(path.join(paths.work, "src/engine"))) ? "3d" : CRAFT[look];
+  await copyCraft(paths.work, craft);
+  if (craft === CRAFT[look]) await copyNotes(paths.work, look);
   await finishFolder(paths.work, tools);
 }
 
@@ -78,7 +116,7 @@ export async function archive(paths: FilmPaths): Promise<string> {
 
 /** Takes away what an earlier run left that would be read as this run's answer. */
 export async function clearAnswers(work: string): Promise<void> {
-  for (const f of ["REVIEW.md", "STUCK.md", "CRITIQUE.md", ".claude", "CLAUDE.md"]) await fs.rm(path.join(work, f), { recursive: true, force: true });
+  for (const f of ["REVIEW.md", "STUCK.md", ".claude", "CLAUDE.md"]) await fs.rm(path.join(work, f), { recursive: true, force: true });
   for (const f of await fs.readdir(path.join(work, "lookdev/jobs")).catch(() => [] as string[])) await fs.rm(path.join(work, "lookdev/jobs", f), { force: true });
 }
 

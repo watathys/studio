@@ -23,8 +23,8 @@ export interface PipelineStore {
   setProjectStatus(projectId: string, status: ProjectStatus): Promise<void>;
   /** What is known about films of this project (see "@lore/shared" film.ts). */
   filmFacts(projectId: string): Promise<{
-    /** The look its style is built in. */
-    look: FilmLook;
+    /** The look its style is built in. Null: no style is picked, or one that films are not built in. */
+    look: FilmLook | null;
     /** The newest version, 0 before the first. */
     version: number;
     /** The film it is, if it is one. */
@@ -179,6 +179,8 @@ async function toMake({ projectId, planJobId, noteIds = [] }: PipelineInput, sto
   const version = now.version + 1;
   if (now.film && noteIds.length) return { version, work: { do: "revise", ...now.film, from_version: now.version, note_ids: noteIds } };
   if (now.film && !planJobId && !now.buildFailed) return "nothing";
+  // Never another style than the one they picked.
+  if (!now.look) throw new Error("This video has no style that can be made right now. Pick a style for it, and make it again.");
   return { version, work: { do: "build", look: now.look, hook: (await store.chosenHook(projectId)) ?? "A", note_ids: noteIds } };
 }
 

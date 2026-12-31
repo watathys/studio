@@ -69,7 +69,9 @@ describe("paths", () => {
     expect(sourcePath(ID, 3)).toBe(`${ID}/film/v3.tgz`);
   });
   it("has defaults, and takes settings", () => {
-    expect(filmConfig({})).toMatchObject({ model: "opus", apiKey: null, program: null });
-    expect(filmConfig({ FILM_MODEL: "sonnet", FILM_ANTHROPIC_API_KEY: "k", FILM_CLAUDE_PATH: "/c" })).toMatchObject({ model: "sonnet", apiKey: "k", program: "/c" });
+    expect(filmConfig({})).toMatchObject({ model: "sonnet", secondLook: false, apiKey: null, program: null });
+    expect(filmConfig({ FILM_WAY: "opus" })).toMatchObject({ model: "opus", secondLook: true });
+    expect(filmConfig({ FILM_WAY: "opus", FILM_MODEL: "claude-opus-5-6" })).toMatchObject({ model: "claude-opus-5-6", secondLook: true });
+    expect(filmConfig({ FILM_MODEL: "haiku", FILM_ANTHROPIC_API_KEY: "k", FILM_CLAUDE_PATH: "/c" })).toMatchObject({ model: "haiku", secondLook: false, apiKey: "k", program: "/c" });
   });
 });

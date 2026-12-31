@@ -198,6 +198,16 @@ describe("a film", () => {
     expect(w.statuses).toEqual(["planning", "rendering", "ready"]);
   });
 
+  it("is built in the style that was picked, and in no other", async () => {
+    const w = world({ facts: { ...NEW, look: "watercolor" }, worker: filmWorker({}) });
+    await runPipeline({ projectId: "p", planJobId: "plan-1" }, deps(w, []));
+    expect(renderOf(w)).toMatchObject({ film: { do: "build", look: "watercolor" } });
+
+    const none = world({ facts: { ...NEW, look: null } });
+    await expect(runPipeline({ projectId: "p", planJobId: "plan-1" }, deps(none, []))).rejects.toThrow("Pick a style");
+    expect(none.jobs.size).toBe(0);
+  });
+
   it("replaces an older video, as its next version", async () => {
     const w = world({ facts: { specAd: false }, worker: filmWorker({}) });
     await runPipeline({ projectId: "p", planJobId: "plan-1" }, deps(w, []));

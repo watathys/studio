@@ -20,9 +20,9 @@ import { GUIDE_MD as STYLE_SHORT_GUIDE } from "./style-short/guide";
 
 export type FirstPartyStyle = StylePackData & { name: string };
 
-/** Style Short first: it is the house style for new videos. Lantern Pro stays so lists planned in it still render. */
+/** 3D stick figure (slug style-short) first: it is the house style for new videos. Lantern Pro stays so lists planned in it still render. */
 export const FIRST_PARTY_STYLE_DATA: readonly FirstPartyStyle[] = [
-  { name: "Style Short", ...StylePackDataSchema.parse({ slug: "style-short", kind: "3d", catalog: STYLE_SHORT_CATALOG, guideMd: STYLE_SHORT_GUIDE, referenceFrames: [] }) },
+  { name: "3D stick figure", ...StylePackDataSchema.parse({ slug: "style-short", kind: "3d", catalog: STYLE_SHORT_CATALOG, guideMd: STYLE_SHORT_GUIDE, referenceFrames: [] }) },
   { name: "Mid-century", ...StylePackDataSchema.parse({ slug: "mid-century", kind: "2d", catalog: MID_CENTURY_CATALOG, guideMd: MID_CENTURY_GUIDE, referenceFrames: [] }) },
   { name: "Impasto", ...StylePackDataSchema.parse({ slug: "impasto", kind: "2d", catalog: IMPASTO_CATALOG, guideMd: IMPASTO_GUIDE, referenceFrames: [] }) },
   { name: "Existential", ...StylePackDataSchema.parse({ slug: "existential", kind: "2d", catalog: EXISTENTIAL_CATALOG, guideMd: EXISTENTIAL_GUIDE, referenceFrames: [] }) },

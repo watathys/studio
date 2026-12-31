@@ -6,13 +6,16 @@ import { HookLetterSchema, Id, type HookLetter } from "./schemas/db/common";
 import { FPS, HEIGHT, WIDTH, ShotListSchema, type ShotList } from "./schemas/shotlist/shotlist";
 import { HOOK_LETTERS, hookPart } from "./schemas/shotlist/parts";
 
-/** The looks a film can be built in: a folder of packages/film-kit, by the slug of the gallery style that offers it. */
-export const FILM_LOOKS = ["style-short"] as const;
+/** The looks a film can be built in: the folders of packages/film-kit/looks, by the slug of the gallery style that offers it. */
+export const FILM_LOOKS = [
+  "style-short", "mid-century", "impasto", "existential", "rubber-hose", "paper-pop-up", "stick-figure", "retro-anime",
+  "watercolor", "woodblock", "folk-art", "light-painting", "paper-cutout", "collage", "paper-diorama",
+] as const;
 export const FilmLookSchema = z.enum(FILM_LOOKS);
 export type FilmLook = z.infer<typeof FilmLookSchema>;
 
-/** The look for a style. A style without a builder of its own (one a brand remembers from before films) gets the house look. */
-export const filmLookOf = (styleSlug: string | null | undefined): FilmLook => FilmLookSchema.safeParse(styleSlug).data ?? FILM_LOOKS[0];
+/** The look for a style, or null when films are not built in it. The style is the client's choice: never put another in its place. */
+export const filmLookOf = (styleSlug: string | null | undefined): FilmLook | null => FilmLookSchema.safeParse(styleSlug).data ?? null;
 
 /** The styles to offer for a narrated video: only the ones that have proven they come out well. */
 export const filmStyles = <T extends { slug: string }>(rows: readonly T[]): T[] => rows.filter((r) => FilmLookSchema.safeParse(r.slug).success);

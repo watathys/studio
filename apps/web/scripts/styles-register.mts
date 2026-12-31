@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { STYLE_PREVIEWS_BUCKET } from "../../../packages/shared/index";
+import { FILM_STYLE_DATA } from "../../../packages/renderer/src/film-styles";
 import { FIRST_PARTY_STYLE_DATA, RETIRED_STYLES, type FirstPartyStyle } from "../../../packages/renderer/src/style-data";
 
 const WRITE = process.argv.includes("--write");
@@ -53,7 +54,7 @@ async function register(s: FirstPartyStyle): Promise<string> {
   return says;
 }
 
-const offered = FIRST_PARTY_STYLE_DATA.filter((s) => !RETIRED_STYLES.includes(s.slug));
+const offered = [...FIRST_PARTY_STYLE_DATA, ...FILM_STYLE_DATA].filter((s) => !RETIRED_STYLES.includes(s.slug));
 const unknown = ONLY?.filter((slug) => !offered.some((s) => s.slug === slug)) ?? [];
 if (unknown.length) throw new Error(`No such style: ${unknown.join(", ")}`);
 

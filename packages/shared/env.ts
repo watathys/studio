@@ -91,7 +91,9 @@ export const renderWorkerEnvSchema = z.object({
   FILM_DIR: optionalText,
   /** Claude Code, which builds the films. Default: `claude` on the PATH, else the copy inside the Claude app. */
   FILM_CLAUDE_PATH: optionalText,
-  /** The model that builds. Default: opus. */
+  /** How films are made: "sonnet" (the default) builds and checks in one go; "opus" is the careful way, with a second Claude who looks at it. */
+  FILM_WAY: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["sonnet", "opus"]).optional()),
+  /** Another model than the one that goes with FILM_WAY. */
   FILM_MODEL: optionalText,
   /** Build with this API key. Default: whoever is signed in to Claude Code on this computer. */
   FILM_ANTHROPIC_API_KEY: optionalText,

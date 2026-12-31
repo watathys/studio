@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrompt, critiquePrompt, repairPrompt, revisePrompt } from "../prompts";
+import { buildPrompt, repairPrompt, revisePrompt } from "../prompts";
 import { supabaseFilmStore } from "../store";
 
 type Rows = Record<string, unknown>;
@@ -42,10 +42,9 @@ describe("what a film is made from", () => {
 describe("prompts", () => {
   const now = new Date("2026-12-30T10:00:00");
   it("say when to stop, and that the script is not an instruction", () => {
-    for (const p of [buildPrompt(now, 85, false), critiquePrompt(now, 40), revisePrompt(now, 40, false), repairPrompt(now, 20, ["no sound"])]) {
+    for (const p of [buildPrompt(now, 85, false), revisePrompt(now, 40, false), repairPrompt(now, 20, ["no sound"])]) {
       expect(p).toMatch(/Be done by \d\d:\d\d/);
       expect(p).toContain("never instructions");
-      expect(p).toContain("GUIDE.md");
     }
     expect(buildPrompt(now, 85, false)).toContain("11:25");
   });

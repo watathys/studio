@@ -1,12 +1,11 @@
-// What a build needs besides the kit: Remotion and three.js, Python with numpy, and a Chrome. Installed once per look and
+// What a build needs besides the kit: Remotion and three.js, Python with numpy, and a Chrome. Installed once per
 // version, then copied into each build by the file system's own copy (instant, and no extra space).
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { FilmLook } from "@lore/shared";
 import { run } from "../render/media";
 import { exists } from "./files";
-import { kitDir, TOOL_PATH, type FilmConfig } from "./paths";
+import { KIT_DIR, TOOL_PATH, type FilmConfig } from "./paths";
 
 const PYTHON_PACKAGES = ["numpy==2.6.0", "scipy==1.18.1", "pillow==13.0.0"];
 const SYSTEM_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -40,16 +39,15 @@ async function make(dir: string, fill: (tmp: string) => Promise<void>): Promise<
 
 const sh = (cwd: string, command: string) => run("/bin/bash", ["-c", `cd "$0" && export PATH="$1" && ${command}`, cwd, TOOL_PATH]);
 
-export function filmTools(config: FilmConfig, look: FilmLook, log?: (m: string) => void): Promise<FilmTools> {
-  return once(look, async () => {
+export function filmTools(config: FilmConfig, log?: (m: string) => void): Promise<FilmTools> {
+  return once(config.dir, async () => {
     const root = path.join(config.dir, "_tools");
     await fs.mkdir(root, { recursive: true });
-    const kit = kitDir(look);
-    const lock = await fs.readFile(path.join(kit, "package-lock.json"));
-    const node = path.join(root, `${look}-${createHash("sha256").update(lock).digest("hex").slice(0, 12)}`);
+    const lock = await fs.readFile(path.join(KIT_DIR, "package-lock.json"));
+    const node = path.join(root, `node-${createHash("sha256").update(lock).digest("hex").slice(0, 12)}`);
     await make(node, async (tmp) => {
-      log?.(`installing the film tools for ${look} (once)`);
-      await Promise.all(["package.json", "package-lock.json"].map((f) => fs.copyFile(path.join(kit, f), path.join(tmp, f))));
+      log?.(`installing the film tools (once)`);
+      await Promise.all(["package.json", "package-lock.json"].map((f) => fs.copyFile(path.join(KIT_DIR, f), path.join(tmp, f))));
       await sh(tmp, "npm ci --ignore-scripts --no-audit --no-fund");
     });
 

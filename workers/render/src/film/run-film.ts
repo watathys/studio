@@ -1,5 +1,5 @@
 // One film job, from the claimed row to the finished video in Review:
-//   build:  folder from the kit > voice > Claude builds > a second Claude looks at it cold and fixes > check > save
+//   build:  folder from the kit > voice > Claude builds, judges and fixes its own film > (the careful way: a second Claude does too) > check > save
 //   revise: folder of the last good version > the notes with pictures > Claude changes it > check > save
 //   final:  folder of the version > the same film at full size > check > save
 import fs from "node:fs/promises";
@@ -9,7 +9,7 @@ import {
 } from "@lore/shared";
 import { PermanentError } from "../jobs/loop";
 import type { JobContext } from "../jobs/types";
-import { probeVideo, run, thumbOf } from "../render/media";
+import { fitVideo, probeVideo, run, thumbOf } from "../render/media";
 import type { RenderStore } from "../render/store";
 import { frameJpeg } from "../voice/audio/ffmpeg";
 import { checkFilm, type CheckedFilm } from "./check";
@@ -18,7 +18,7 @@ import { exists } from "./files";
 import { archive, clearAnswers, hasFolder, keyOf, newFolder, openArchive, readState, tidy, writeState } from "./folder";
 import { filmPaths, sourcePath, type FilmConfig, type FilmPaths } from "./paths";
 import { sleep } from "./process";
-import { buildPrompt, critiquePrompt, repairPrompt, revisePrompt } from "./prompts";
+import { buildPrompt, repairPrompt, revisePrompt, secondLookPrompt } from "./prompts";
 import { checkBox, filmRenderer, type Renderer } from "./renderer";
 import type { FilmMaterial, FilmNote, FilmStore } from "./store";
 import { filmTools, type FilmTools } from "./tools";
@@ -31,7 +31,7 @@ export type FilmDeps = { config: FilmConfig; store: FilmStore; files: RenderStor
 /** Minutes and dollars each step may take. The dollars are a guard against a run that goes round in circles. */
 const LIMITS = {
   build: { minutes: 90, budgetUsd: 30 },
-  critique: { minutes: 45, budgetUsd: 15 },
+  "second look": { minutes: 45, budgetUsd: 15 },
   revise: { minutes: 45, budgetUsd: 15 },
   repair: { minutes: 25, budgetUsd: 8 },
   finalMinutes: 60,
@@ -49,7 +49,7 @@ export async function runFilmJob(payload: FilmJob, projectId: string, deps: Film
   const paths = filmPaths(deps.config, projectId);
   await fs.mkdir(paths.logs, { recursive: true });
   deps.ctx.progress({ label: "Getting everything ready", done: 0, total: 0 });
-  const tools = await filmTools(deps.config, payload.film.look, deps.log);
+  const tools = await filmTools(deps.config, deps.log);
   const renderer = filmRenderer(paths.work, tools, path.join(paths.logs, "renderer.log"));
   const session: Session = { ...deps, projectId, paths, tools, renderer, runs: [] };
   try {
@@ -72,34 +72,41 @@ async function build(payload: FilmJob, film: Extract<FilmWork, { do: "build" }>,
   const key = keyOf({ do: "build", version: payload.version, look: film.look, ...material, notes });
   const resumed = await sameWork(s.paths, key);
   if (!resumed) {
-    await fs.rm(s.paths.first, { force: true });
+    for (const old of [s.paths.built, s.paths.first]) await fs.rm(old, { force: true });
     await newFolder(s.paths, film.look, s.tools);
     await checkBox(s.paths.work, s.tools, path.join(process.cwd(), "package.json"));
     await writeMaterial(material, notes, s);
     await writeState(s.paths, { key, version: null });
   }
-  if (!(await exists(s.paths.first))) {
+  if (!(await exists(s.paths.built))) {
     await clearAnswers(s.paths.work);
     await claude(s, "build", (now, minutes) => buildPrompt(now, minutes, resumed), buildStage);
-    await checkFilm(s.paths.work, film.look, s.tools); // throws when there is nothing to judge
-    await archive(s.paths);
-    await fs.copyFile(path.join(s.paths.work, "out/draft.mp4"), s.paths.first);
+    await checkFilm(s.paths.work, s.tools); // throws when there is nothing to judge
+    if (s.config.secondLook) {
+      await archive(s.paths);
+      await fs.copyFile(path.join(s.paths.work, "out/draft.mp4"), s.paths.first);
+    }
+    await fs.writeFile(s.paths.built, "built");
   }
-  await secondLook(film, s);
-  const made = await goodFilm(film, s);
+  if (s.config.secondLook && (await fs.readFile(s.paths.built, "utf8")) !== "looked") {
+    await secondLook(film.look, s);
+    await fs.writeFile(s.paths.built, "looked");
+  }
+  const made = await goodFilm(s);
   return deliver(payload, s, made, notes.length ? changesOf(made, payload.version - 1) : null, film.note_ids);
 }
 
 /** Someone who did not make the film judges it and fixes it. If that goes wrong, the first film still counts. */
-async function secondLook(film: FilmWork, s: Session): Promise<void> {
+async function secondLook(look: FilmWork["look"], s: Session): Promise<void> {
+  if (!(await exists(s.paths.first))) return; // built before this way was switched on: nothing to go back to, so leave it
   try {
-    await claude(s, "critique", critiquePrompt, () => "Checking every scene with fresh eyes");
-    await checkFilm(s.paths.work, film.look, s.tools);
+    await claude(s, "second look", secondLookPrompt, () => "Checking every scene with fresh eyes");
+    await checkFilm(s.paths.work, s.tools);
   } catch (e) {
     if (s.ctx.signal.aborted) throw e;
     s.log?.(`the second look did not finish, so the first film is used: ${e instanceof Error ? e.message : String(e)}`);
     await s.renderer.close();
-    await openArchive(s.paths, s.paths.good, film.look, s.tools);
+    await openArchive(s.paths, s.paths.good, look, s.tools);
     await fs.copyFile(s.paths.first, path.join(s.paths.work, "out/draft.mp4"));
   }
 }
@@ -141,7 +148,7 @@ async function revise(payload: FilmJob, film: Extract<FilmWork, { do: "revise" }
   }
   await clearAnswers(s.paths.work);
   await claude(s, "revise", (now, minutes) => revisePrompt(now, minutes, resumed), () => "Working in your notes");
-  const made = await goodFilm(film, s);
+  const made = await goodFilm(s);
   return deliver(payload, s, made, changesOf(made, film.from_version), film.note_ids);
 }
 
@@ -189,11 +196,11 @@ async function renderFinal(payload: FilmJob, s: Session): Promise<RenderJobResul
     const width = Number(payload.resolution.split("x")[0]);
     s.ctx.progress({ label: "Making the final video", done: 0, total: 0 });
     await s.renderer.job(`final-${width}`, `final ${width / FULL_WIDTH}`, LIMITS.finalMinutes, s.ctx.signal);
-    const film = await checkFilm(s.paths.work, look, s.tools, "final");
+    const film = await checkFilm(s.paths.work, s.tools, "final");
     const made = await probeVideo(film.video);
     if (made.width !== width) throw new Error(`the final came out ${made.width} wide, not ${width}`);
     const to = videoPath(s.projectId, "final", payload.version, hook);
-    await s.files.uploadFile(to, film.video, "video/mp4");
+    await s.files.uploadFile(to, await fitVideo(film.video), "video/mp4");
     await s.files.setRender(renderId, { status: "succeeded", progress: 100, path: to, error: null });
     await tidy(s.paths);
     return { videos: { [hook]: to }, clips: film.shots.length, cached: 0, silent: false, flags: flagsOf(film) };
@@ -222,7 +229,7 @@ async function openVersion(version: number, look: FilmWork["look"], s: Session):
   await writeState(s.paths, { key: `version-${version}`, version });
 }
 
-type Step = "build" | "critique" | "revise" | "repair";
+type Step = "build" | "second look" | "revise" | "repair";
 let logs = 0;
 
 async function claude(s: Session, step: Step, prompt: (now: Date, minutes: number) => string, stage: (work: string) => Promise<string> | string): Promise<void> {
@@ -233,13 +240,13 @@ async function claude(s: Session, step: Step, prompt: (now: Date, minutes: numbe
     prompt: prompt(new Date(), limit.minutes - 5),
     work: s.paths.work,
     readable: [s.tools.root],
-    log: path.join(s.paths.logs, `${step}-${new Date().toISOString().slice(0, 19).replace(/:/g, "")}-${++logs}.log`),
+    log: path.join(s.paths.logs, `${step.replace(" ", "-")}-${new Date().toISOString().slice(0, 19).replace(/:/g, "")}-${++logs}.log`),
     ...limit,
     python: s.tools.python,
     signal: s.ctx.signal,
     async tend() {
       await s.renderer.tend();
-      s.ctx.progress({ label: `${await stage(s.paths.work)} (${Math.round((Date.now() - started) / 60_000)} min)`, done: step === "critique" || step === "repair" ? 1 : 0, total: 2 });
+      s.ctx.progress({ label: `${await stage(s.paths.work)} (${Math.round((Date.now() - started) / 60_000)} min)`, done: step === "repair" || step === "second look" ? 1 : 0, total: 2 });
     },
   });
   s.runs.push(done);
@@ -247,18 +254,18 @@ async function claude(s: Session, step: Step, prompt: (now: Date, minutes: numbe
 
 /** Where a build is, read from what it has made so far. */
 async function buildStage(work: string): Promise<string> {
-  if (await exists(path.join(work, "out/draft.mp4"))) return "Fixing the weakest scenes";
+  if (await exists(path.join(work, "out/draft.mp4"))) return "Checking every scene and fixing the weakest";
   if ((await fs.readdir(path.join(work, "lookdev/out")).catch(() => [])).length) return "Drawing the scenes and looking at them";
   if (await exists(path.join(work, "src/films/film/film.ts"))) return "Building the places and people";
   return "Planning every scene";
 }
 
 /** The film, with one more try when the check still finds something. What is left after that is told, not hidden. */
-async function goodFilm(film: FilmWork, s: Session): Promise<CheckedFilm> {
-  const first = await checkFilm(s.paths.work, film.look, s.tools);
+async function goodFilm(s: Session): Promise<CheckedFilm> {
+  const first = await checkFilm(s.paths.work, s.tools);
   if (!first.problems.length) return first;
   await claude(s, "repair", (now, minutes) => repairPrompt(now, minutes, first.problems), () => "Fixing what the check found");
-  return checkFilm(s.paths.work, film.look, s.tools);
+  return checkFilm(s.paths.work, s.tools);
 }
 
 /** Saves the film. Every part of it may be done twice, so it starts over when the connection drops. */
@@ -284,12 +291,12 @@ async function save(payload: FilmJob, s: Session, made: CheckedFilm, changes: Wh
   const hookWords = (JSON.parse(await fs.readFile(path.join(s.paths.work, "voice/takes/hook.json"), "utf8")) as unknown[]).length;
   const list = filmShotList({ look: film.look, hook: film.hook, seconds: made.seconds, shots: made.shots, words: made.words, hookWords });
   const to = videoPath(s.projectId, "draft", version, film.hook);
-  await s.files.uploadFile(to, made.video, "video/mp4");
+  await s.files.uploadFile(to, await fitVideo(made.video), "video/mp4");
   await s.files.uploadFile(sourcePath(s.projectId, version), await archive(s.paths), "application/gzip");
   await s.store.saveVersion(s.projectId, version, list, made.review || "A new film.", changes);
   await s.store.saveRender(s.projectId, version, film.hook, to);
   await writeState(s.paths, { key: `version-${version}`, version });
-  await fs.rm(s.paths.first, { force: true });
+  for (const done of [s.paths.built, s.paths.first]) await fs.rm(done, { force: true });
 
   await s.files.seedShots(s.ctx.jobId, s.projectId, made.shots.map((shot, i) => ({ shot_id: shot.id, position: i, clip_key: `film-v${version}-${shot.id}` })));
   for (const shot of made.shots) {

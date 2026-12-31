@@ -10,7 +10,7 @@ const { checkFilm } = await import("../check");
 
 let work: string;
 const put = (name: string, data: unknown) => fs.writeFile(path.join(work, name), typeof data === "string" ? data : JSON.stringify(data));
-const check = () => checkFilm(work, "style-short", { python: "python3" });
+const check = () => checkFilm(work, { python: "python3" });
 
 beforeEach(async () => {
   found = [];
@@ -40,6 +40,11 @@ describe("the check of a finished film", () => {
     await expect(check()).rejects.toThrow("there is no draft");
     await put("STUCK.md", "The voice file is empty.");
     await expect(check()).rejects.toThrow("The voice file is empty.");
+  });
+
+  it("passes on who stands inside a table, as the renderer found it", async () => {
+    await put("out/draft.clashes.txt", "[clash] dad stands inside the table at 14.6 s\nnot one of ours\n[clash] girl stands inside the desk at 20.0 s\n");
+    expect((await check()).problems).toEqual(["dad stands inside the table at 14.6 s", "girl stands inside the desk at 20.0 s"]);
   });
 
   it.each([

@@ -1,15 +1,18 @@
 // Is the finished film really a film? Measured by us, with the kit's own scan (never the copy in the build's folder).
 import path from "node:path";
-import { FilmScanSchema, FilmWordsSchema, sentenceShots, tidyShots, type FilmLook, type FilmShot, type FilmWord } from "@lore/shared";
+import { FilmScanSchema, FilmWordsSchema, sentenceShots, tidyShots, type FilmShot, type FilmWord } from "@lore/shared";
 import { probeVideo, run } from "../render/media";
 import { builtFile, builtJson, builtText } from "./files";
-import { kitDir } from "./paths";
+import { KIT_DIR } from "./paths";
 import type { FilmTools } from "./tools";
 
 const SECONDS = { min: 8, max: 120 };
 /** The last word may end this long before the film does. */
 const TAIL_S = 2.5;
 const REVIEW_CHARS = 1200;
+/** How the renderer starts a line about a person who stands inside a table (engine/inside.ts in the kit). */
+const CLASH = "[clash] ";
+const MOST_CLASHES = 8;
 
 export type CheckedFilm = {
   video: string;
@@ -23,7 +26,7 @@ export type CheckedFilm = {
 };
 
 /** Throws when there is no film to show at all. */
-export async function checkFilm(work: string, look: FilmLook, tools: Pick<FilmTools, "python">, name: "draft" | "final" = "draft"): Promise<CheckedFilm> {
+export async function checkFilm(work: string, tools: Pick<FilmTools, "python">, name: "draft" | "final" = "draft"): Promise<CheckedFilm> {
   const video = await builtFile(work, `out/${name}.mp4`);
   const stuck = await builtText(work, "STUCK.md", 400);
   if (!video) throw new Error(stuck ? `The film could not be finished: ${stuck}` : "The film was not finished: there is no draft.");
@@ -35,11 +38,13 @@ export async function checkFilm(work: string, look: FilmLook, tools: Pick<FilmTo
 
   const words = FilmWordsSchema.parse(await builtJson(work, "src/films/film/words.json"));
   const listed = tidyShots(await builtJson(work, "shots.json"), seconds);
-  const scan = FilmScanSchema.parse(JSON.parse((await run(tools.python, [path.join(kitDir(look), "scripts/scan.py"), video, "--json"])).stdout.toString()));
+  const scan = FilmScanSchema.parse(JSON.parse((await run(tools.python, [path.join(KIT_DIR, "scripts/scan.py"), video, "--json"])).stdout.toString()));
   const last = words[words.length - 1]!.e;
+  const clashes = (await builtText(work, `out/${name}.clashes.txt`, 4000)).split("\n").filter((l) => l.startsWith(CLASH)).map((l) => l.slice(CLASH.length)).slice(0, MOST_CLASHES);
 
   const problems = [
     ...scan.problems,
+    ...clashes,
     ...(info.audio ? [] : ["the film has no sound"]),
     ...(last > seconds + 0.05 ? [`the voice ends at ${last.toFixed(1)} s but the film at ${seconds.toFixed(1)} s, so the last words are cut off`] : []),
     ...(seconds - last > TAIL_S ? [`the film goes on for ${(seconds - last).toFixed(1)} s after the last word`] : []),

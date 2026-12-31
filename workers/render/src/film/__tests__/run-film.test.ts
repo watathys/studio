@@ -12,6 +12,7 @@ let claudeFails: string | null = null;
 let uploadsFail = 0;
 let problems: string[][] = [];
 let dir: string;
+let secondLook = false;
 
 vi.mock("../process", async (original) => ({ ...(await original<object>()), sleep: async (ms: number) => void did.push(`wait ${ms / 1000}`) }));
 vi.mock("../tools", () => ({ filmTools: async () => ({ root: "/tools", modules: "/tools/m", python: "python3", chrome: "" }) }));
@@ -21,7 +22,7 @@ vi.mock("../renderer", () => ({
 }));
 vi.mock("../claude", () => ({
   runClaude: async (_: unknown, job: { prompt: string }) => {
-    const step = job.prompt.startsWith("Build") ? "build" : job.prompt.startsWith("You did not") ? "critique" : job.prompt.startsWith("The client") ? "revise" : "repair";
+    const step = job.prompt.startsWith("Build") ? "build" : job.prompt.startsWith("The client") ? "revise" : job.prompt.startsWith("You did not make") ? "second look" : "repair";
     did.push(step);
     if (claudeFails === step) throw new Error(`${step} broke`);
     return { costUsd: 1, turns: 1, minutes: 1 };
@@ -49,7 +50,7 @@ vi.mock("../check", () => ({
     words: [{ w: "Hi", s: 0, e: 0.5, p: "hook" }, { w: "there.", s: 1, e: 9.7, p: "body" }],
   }),
 }));
-vi.mock("../../render/media", () => ({ run: async () => ({ stdout: Buffer.from("") }), probeVideo: async () => ({ width: 1080, height: 1920, fps: 30, frames: 300, audio: true }), thumbOf: async () => "data:thumb" }));
+vi.mock("../../render/media", () => ({ run: async () => ({ stdout: Buffer.from("") }), probeVideo: async () => ({ width: 1080, height: 1920, fps: 30, frames: 300, audio: true }), fitVideo: async (file: string) => file, thumbOf: async () => "data:thumb" }));
 vi.mock("../../voice/audio/ffmpeg", () => ({ frameJpeg: async () => Buffer.from("jpg") }));
 
 const { runFilmJob } = await import("../run-film");
@@ -80,7 +81,7 @@ function world() {
   };
   const run = (film: object, over: object = {}) =>
     runFilmJob({ kind: "draft", version: 5, style_kind: "3d", style_version_id: null, resolution: "540x960", renders: {}, film: FilmWorkSchema.parse({ look: "style-short", hook: "A", ...film }), ...over } as never, P, {
-      config: { dir, program: null, model: "opus", apiKey: null, configDir: null }, store, files: files as never, ctx: { jobId: "j", signal: new AbortController().signal, progress: () => undefined },
+      config: { dir, program: null, model: "sonnet", secondLook, apiKey: null, configDir: null }, store, files: files as never, ctx: { jobId: "j", signal: new AbortController().signal, progress: () => undefined },
     });
   return { saved, run };
 }
@@ -91,14 +92,15 @@ beforeEach(async () => {
   claudeFails = null;
   problems = [];
   uploadsFail = 0;
+  secondLook = false;
 });
 afterEach(() => fs.rm(dir, { recursive: true, force: true }));
 
 describe.runIf(process.platform === "darwin")("a film job", () => {
-  it("builds, has someone else look, and saves a version the rest of the app can read", async () => {
+  it("builds and saves a version the rest of the app can read", async () => {
     const w = world();
     const result = await w.run({ do: "build" });
-    expect(did).toEqual(["new folder", "box", "build", "critique"]);
+    expect(did).toEqual(["new folder", "box", "build"]);
     expect(w.saved.version).toBe(5);
     expect(ShotListSchema.parse(w.saved.list).film).toEqual({ look: "style-short", hook: "A" });
     expect(w.saved.uploads).toEqual([expect.stringContaining(".mp4"), `${P}/film/v5.tgz`]);
@@ -110,17 +112,20 @@ describe.runIf(process.platform === "darwin")("a film job", () => {
     uploadsFail = 2;
     const w = world();
     await w.run({ do: "build" });
-    expect(did).toEqual(["new folder", "box", "build", "critique", "wait 5", "wait 20"]);
+    expect(did).toEqual(["new folder", "box", "build", "wait 5", "wait 20"]);
     expect(w.saved.version).toBe(5);
     uploadsFail = 99;
     await expect(world().run({ do: "build" }, { version: 6 })).rejects.toThrow("fetch failed");
   });
 
-  it("uses the first film when the second look goes wrong", async () => {
-    claudeFails = "critique";
+  it("does not build again when only the saving was cut off", async () => {
+    uploadsFail = 99;
+    await expect(world().run({ do: "build" })).rejects.toThrow("fetch failed");
+    uploadsFail = 0;
+    did.length = 0;
     const w = world();
     await w.run({ do: "build" });
-    expect(did).toEqual(["new folder", "box", "build", "critique", "open archive"]);
+    expect(did).toEqual([]);
     expect(w.saved.version).toBe(5);
   });
 
@@ -130,17 +135,35 @@ describe.runIf(process.platform === "darwin")("a film job", () => {
     claudeFails = null;
     did.length = 0;
     await world().run({ do: "build" });
-    expect(did).toEqual(["build", "critique"]);
+    expect(did).toEqual(["build"]);
     did.length = 0;
     await world().run({ do: "build" }, { version: 6 });
     expect(did[0]).toBe("new folder");
   });
 
   it("tries once more when the check finds something, and tells what is left", async () => {
-    problems = [[], [], ["a frozen picture at 3 s"], ["a frozen picture at 3 s"]];
+    problems = [[], ["a frozen picture at 3 s"], ["a frozen picture at 3 s"]];
     const result = await world().run({ do: "build" });
     expect(did.at(-1)).toBe("repair");
     expect(result.flags).toEqual([expect.objectContaining({ message: expect.stringContaining("frozen") })]);
+  });
+
+  it("has a second Claude look at the film in the careful way, once", async () => {
+    secondLook = true;
+    await world().run({ do: "build" });
+    expect(did).toEqual(["new folder", "box", "build", "second look"]);
+    did.length = 0;
+    await world().run({ do: "revise", from_version: 4, note_ids: [NOTE] });
+    expect(did).toEqual(["open archive", "box", "revise"]);
+  });
+
+  it("keeps the first film when the second look goes wrong", async () => {
+    secondLook = true;
+    claudeFails = "second look";
+    const w = world();
+    await w.run({ do: "build" });
+    expect(did).toEqual(["new folder", "box", "build", "second look", "open archive"]);
+    expect(w.saved.version).toBe(5);
   });
 
   it("works notes into the last good version, with a picture of each", async () => {

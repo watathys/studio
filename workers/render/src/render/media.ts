@@ -86,6 +86,35 @@ export async function muxAudio(video: string, wav: string | null, out: string, a
   await run(FFMPEG, args);
 }
 
+/** Storage refuses files over 50 MB on this plan; a little under it, to be safe. */
+export const MAX_UPLOAD_BYTES = 47 * 1024 ** 2;
+/** Below this a video is not worth looking at. */
+const MIN_VIDEO_KBPS = 300;
+
+/**
+ * The video itself when it is at most `maxBytes`, else a copy beside it that is (two passes, so the room goes to the
+ * scenes that need it). Painted films are full of grain and come out far bigger than flat ones.
+ */
+export async function fitVideo(file: string, maxBytes: number = MAX_UPLOAD_BYTES): Promise<string> {
+  if ((await fs.stat(file)).size <= maxBytes) return file;
+  const { durationS, audio } = await probeVideo(file);
+  const audioKbps = audio ? 192 : 0;
+  const kbps = Math.floor((maxBytes * 8 * 0.94) / durationS / 1000) - audioKbps;
+  if (!(kbps >= MIN_VIDEO_KBPS)) throw new Error(`the video is too long to be saved in ${(maxBytes / 1024 ** 2).toFixed(0)} MB`);
+  const out = file.replace(/\.mp4$/, "") + ".fit.mp4";
+  const log = `${out}.pass`;
+  const encode = ["-c:v", "libx264", "-preset", "slow", "-b:v", `${kbps}k`, "-pix_fmt", "yuv420p", "-passlogfile", log];
+  try {
+    await run(FFMPEG, ["-y", "-v", "error", "-i", file, ...encode, "-pass", "1", "-an", "-f", "null", "-"]);
+    await run(FFMPEG, ["-y", "-v", "error", "-i", file, ...encode, "-pass", "2", "-c:a", "copy", "-movflags", "+faststart", out]);
+  } finally {
+    for (const end of ["-0.log", "-0.log.mbtree"]) await fs.rm(log + end, { force: true });
+  }
+  const { size } = await fs.stat(out);
+  if (size > maxBytes) throw new Error(`the video is still ${(size / 1024 ** 2).toFixed(0)} MB after making it smaller`);
+  return out;
+}
+
 export const THUMB_W = 135;
 export const THUMB_H = 240;
 

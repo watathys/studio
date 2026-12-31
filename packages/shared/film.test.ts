@@ -10,12 +10,15 @@ const SHOTS = [
 ];
 
 describe("film looks", () => {
-  it("builds a style that has no builder in the house look, so an old choice can never bring back the old pipeline", () => {
-    expect(filmLookOf("impasto")).toBe("style-short");
-    expect(filmLookOf(null)).toBe("style-short");
+  it("builds a video in the style that was picked for it", () => {
+    for (const slug of ["impasto", "watercolor", "retro-anime", "style-short"]) expect(filmLookOf(slug)).toBe(slug);
+  });
+  it("never puts another style in the place of one it cannot build", () => {
+    expect(filmLookOf("lantern-pro")).toBeNull();
+    expect(filmLookOf(null)).toBeNull();
   });
   it("offers only styles that films are built in", () => {
-    expect(filmStyles([{ slug: "impasto" }, { slug: "style-short" }])).toEqual([{ slug: "style-short" }]);
+    expect(filmStyles([{ slug: "impasto" }, { slug: "lantern-pro" }, { slug: "style-short" }])).toEqual([{ slug: "impasto" }, { slug: "style-short" }]);
   });
 });
 

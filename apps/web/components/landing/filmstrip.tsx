@@ -5,8 +5,8 @@ import { Pause, Play } from "lucide-react";
 import Image from "next/image";
 
 /** Frames cut from our own renders, in the styles a customer can pick. Doubled so the CSS loop is seamless; hover pauses it. */
-const TOP = ["styles/rubber-hose", "story/study", "styles/paper-pop-up", "styles/stick-figure", "styles/folk-art", "styles/light-painting", "styles/watercolor", "styles/mid-century"];
-const BOTTOM = ["styles/woodblock", "story/shout-out", "styles/paper-cutout", "styles/retro-anime", "styles/style-short", "styles/impasto", "story/hook", "styles/existential"];
+const TOP = ["styles/rubber-hose", "story/study", "styles/paper-pop-up", "styles/stick-figure", "styles/folk-art", "styles/light-painting", "styles/watercolor", "styles/mid-century", "styles/paper-diorama"];
+const BOTTOM = ["styles/woodblock", "story/shout-out", "styles/paper-cutout", "styles/retro-anime", "styles/style-short", "styles/impasto", "story/hook", "styles/existential", "styles/collage"];
 
 function Row({ frames, reverse, isPaused }: { frames: string[]; reverse?: boolean; isPaused: boolean }) {
   const doubled = [...frames, ...frames];
