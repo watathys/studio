@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Bookmark, Check, X } from "lucide-react";
 import { notesOf, PURPOSES, type BrandItem, type ContentKind } from "@lore/shared";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,10 +19,12 @@ type Props = {
   error: string | null;
   onApprove: (founderNote?: string) => void;
   onReject: () => void;
+  /** Left out once the idea is saved. */
+  onSave?: (founderNote?: string) => void;
 };
 
 /** One video idea to say yes or no to. */
-export function IdeaCard({ item, busy, error, onApprove, onReject }: Props) {
+export function IdeaCard({ item, busy, error, onApprove, onReject, onSave }: Props) {
   const { spoken, sources } = notesOf(item);
   const isAd = item.purpose === "spec_ad";
   const needsNote = item.kind === "build_in_public";
@@ -92,11 +94,17 @@ export function IdeaCard({ item, busy, error, onApprove, onReject }: Props) {
             {error}
           </p>
         ) : null}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={busy} onClick={approve} aria-label={`Approve: ${item.title}`}>
             <Check aria-hidden />
             Approve
           </Button>
+          {onSave ? (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onSave(needsNote ? note : undefined)} aria-label={`Save for later: ${item.title}`}>
+              <Bookmark aria-hidden />
+              Save for later
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" disabled={busy} onClick={onReject} aria-label={`Reject: ${item.title}`}>
             <X aria-hidden />
             Reject

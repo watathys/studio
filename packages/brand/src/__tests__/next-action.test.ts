@@ -60,7 +60,7 @@ describe("a final being made", () => {
 });
 
 it("leaves every other video alone", () => {
-  for (const status of ["idea", "skipped", "scripting", "in_review", "draft_ready", "finished", "scheduled", "posted", "failed"] as const) {
+  for (const status of ["idea", "saved", "skipped", "scripting", "in_review", "draft_ready", "finished", "scheduled", "posted", "failed"] as const) {
     expect(nextAction(facts({ item: { status } }), NOW).type).toBe("wait");
   }
 });

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { VOICES } from "@lore/ai";
 import { PLATFORM_LABELS } from "@lore/shared";
 import { getPublishEnv } from "@lore/shared/env";
@@ -45,6 +47,23 @@ export default async function SettingsPage({ params, searchParams }: Props) {
       />
       <DemoLoginPanel key={login?.updated_at ?? "none"} brandId={brand.id} login={login ? { url: login.login_url, status: login.status } : null} canReadAgain={isUnseen} />
       <AccountsPanel brandId={brand.id} accounts={accounts} isDryRun={getPublishEnv().PUBLISH_ADAPTER === "dry-run"} message={connectMessage(query.connect)} />
+      <AssetsLink href={`/app/brands/${brand.id}/assets`} />
     </div>
+  );
+}
+
+/** The assets have a page of their own; this is the way to it. */
+function AssetsLink({ href }: { href: string }) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-center gap-4 rounded-2xl border border-border bg-canvas-card p-5 shadow-subtle transition-[border-color,transform] duration-150 hover:border-border-strong motion-safe:active:scale-[0.99] sm:p-6"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-ink">Brand assets</span>
+        <span className="mt-1 block text-sm text-ink-secondary">The characters, places and website clips from your earlier videos, kept to use again.</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-ink-faint group-hover:text-ink-muted" aria-hidden />
+    </Link>
   );
 }

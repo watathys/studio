@@ -14,7 +14,7 @@ export type LaunchInput = {
 };
 
 type Status = BrandItem["status"];
-const REJECTED_OR_NEW: ReadonlySet<Status> = new Set(["idea", "skipped"]);
+const NOT_APPROVED: ReadonlySet<Status> = new Set(["idea", "saved", "skipped"]);
 const FINISHED: ReadonlySet<Status> = new Set(["finished", "scheduled", "posted"]);
 const ON_A_DAY: ReadonlySet<Status> = new Set(["scheduled", "posted"]);
 
@@ -43,7 +43,7 @@ export function launchSteps({ hasApprovedBrief, items, reportCount }: LaunchInpu
   const done: Record<StepId, boolean> = {
     connect: true,
     brief: hasApprovedBrief,
-    ideas: items.some((i) => !REJECTED_OR_NEW.has(i.status)),
+    ideas: items.some((i) => !NOT_APPROVED.has(i.status)),
     videos: items.some((i) => FINISHED.has(i.status)),
     calendar: items.some((i) => ON_A_DAY.has(i.status)),
     report: reportCount > 0,

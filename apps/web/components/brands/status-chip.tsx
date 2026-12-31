@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 
 const LABEL: Record<BrandItem["status"], string> = {
   idea: "Idea",
+  saved: "Saved for later",
   skipped: "Rejected",
   scripting: "Writing the script",
   in_review: "Script ready",
@@ -21,6 +22,7 @@ const WORKING = "bg-canvas-subtle text-ink-secondary ring-border";
 /** Colour carries meaning, never alone: blue waits for you, red is stuck, green has a day, dark is out, grey needs nothing. */
 export const STATUS_TONE: Record<BrandItem["status"], string> = {
   idea: WORKING,
+  saved: WORKING,
   skipped: WORKING,
   scripting: WORKING,
   in_review: WAITS,

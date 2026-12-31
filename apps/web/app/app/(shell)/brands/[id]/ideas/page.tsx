@@ -37,6 +37,7 @@ export default async function IdeasPage({ params }: { params: Promise<{ id: stri
   }
 
   const ideas = all.filter((i) => i.status === "idea");
+  const saved = all.filter((i) => i.status === "saved");
   const isWriting = jobs.active.some((j) => j.kind === "calendar");
   const lastFile = VideoResultsSchema.safeParse(brand.past_results).data;
   // Once the brand has posts of its own, the team learns from those.
@@ -48,7 +49,7 @@ export default async function IdeasPage({ params }: { params: Promise<{ id: stri
 
       <IdeaList
         brandId={brand.id}
-        ideas={ideas}
+        ideas={[...ideas, ...saved]}
         empty={
           isWriting ? (
             <IdeasOnTheirWay />

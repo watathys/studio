@@ -12,7 +12,7 @@ describe("launchSteps", () => {
   });
 
   it("asks for a first approved idea once the brief is approved", () => {
-    expect(current({ ...fresh, hasApprovedBrief: true, items: [{ status: "idea" }, { status: "skipped" }] })).toBe("ideas");
+    expect(current({ ...fresh, hasApprovedBrief: true, items: [{ status: "idea" }, { status: "saved" }, { status: "skipped" }] })).toBe("ideas");
   });
 
   it("asks for a finished video once an idea is approved", () => {

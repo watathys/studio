@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { approveIdea, parseResultsCsv, readyAd, rejectIdea, restoreIdea } from "@lore/brand";
+import { approveIdea, parseResultsCsv, readyAd, rejectIdea, restoreIdea, saveIdea } from "@lore/brand";
 import { CalendarJobPayloadSchema, IdeasRequestSchema, ResultsFileSchema, VideoResultsSchema, type Brand, type BrandItem, type IdeasRequest, type ResultsFile, type VideoResults } from "@lore/shared";
 import { failResult as fail, UserError, type ActionResult } from "@/lib/action-helpers";
 import { brandOrThrow, itemOrThrow } from "@/lib/brands/context";
@@ -10,6 +10,8 @@ import { enqueueBrandJob, startCollectingFinds, startWriting } from "@/lib/brand
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const MAX_NOTE = 2000;
+/** The rule in the database that lists the states an idea can have. */
+const STATUS_CHECK = "brand_items_status_check";
 
 /** The ideas, the scripts and the counts next to every tab. */
 const refresh = (brandId: string) => revalidatePath(`/app/brands/${brandId}`, "layout");
@@ -79,7 +81,7 @@ async function madeReady(brand: Brand, item: BrandItem, actor: string): Promise<
 async function saveNote(itemId: string, note: string): Promise<void> {
   const text = note.trim();
   if (text.length > MAX_NOTE) throw new UserError(`Keep it under ${MAX_NOTE} characters.`);
-  const { error } = await createAdminClient().from("brand_items").update({ founder_note: text }).eq("id", itemId).eq("status", "idea");
+  const { error } = await createAdminClient().from("brand_items").update({ founder_note: text }).eq("id", itemId).in("status", ["idea", "saved"]);
   if (error) throw new Error(`could not save the note: ${error.message}`);
 }
 
@@ -94,11 +96,27 @@ export async function rejectOne(brandId: string, itemId: string): Promise<Action
   }
 }
 
-/** "Undo" after a rejection. */
-export async function undoReject(brandId: string, itemId: string): Promise<ActionResult> {
+/** "Save for later". What was already typed in the founder's note is kept with it. */
+export async function saveOne(brandId: string, itemId: string, founderNote?: string): Promise<ActionResult> {
   try {
     const { brand, item } = await itemOrThrow(brandId, itemId);
-    await restoreIdea(brandDeps().stores.ideas, item.id);
+    if (founderNote !== undefined) await saveNote(item.id, founderNote);
+    await saveIdea(brandDeps().stores.ideas, item.id).catch((e: unknown) => {
+      if (e instanceof Error && e.message.includes(STATUS_CHECK)) throw new UserError("The database needs its latest update before ideas can be saved. Run the newest file in supabase/migrations.");
+      throw e;
+    });
+    refresh(brand.id);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** "Undo" after a rejection or after saving for later: the idea goes back to where it was. */
+export async function undoDecision(brandId: string, itemId: string, wasSaved: boolean): Promise<ActionResult> {
+  try {
+    const { brand, item } = await itemOrThrow(brandId, itemId);
+    await restoreIdea(brandDeps().stores.ideas, item.id, wasSaved === true ? "saved" : "idea");
     refresh(brand.id);
     return { ok: true };
   } catch (e) {

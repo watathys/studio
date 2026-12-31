@@ -11,7 +11,6 @@ import {
   CirclePlay,
   Clapperboard,
   FileText,
-  Images,
   LayoutGrid,
   Lightbulb,
   LogOut,
@@ -32,6 +31,8 @@ type Section = {
   mobile: boolean;
   /** Which videos waiting for the founder are counted next to it. */
   waiting?: keyof Waiting;
+  /** A page opened from this one, without a place of its own in the menu. */
+  inside?: string;
 };
 
 /** One brand's sections, in the order a video goes through them. */
@@ -42,9 +43,8 @@ const SECTIONS: Section[] = [
   { path: "/generate", label: "Video generation", icon: Clapperboard, mobile: true, waiting: "scripts" },
   { path: "/review", label: "Review", icon: CirclePlay, mobile: true, waiting: "review" },
   { path: "/calendar", label: "Calendar", icon: CalendarDays, mobile: true, waiting: "calendar" },
-  { path: "/assets", label: "Brand assets", icon: Images, mobile: false },
   { path: "/reports", label: "Reports", icon: BarChart3, mobile: false },
-  { path: "/settings", label: "Settings", icon: Settings2, mobile: false },
+  { path: "/settings", label: "Settings", icon: Settings2, mobile: false, inside: "/assets" },
 ];
 
 const MOBILE_LABEL: Record<string, string> = { "": "Home", "/ideas": "Ideas", "/generate": "Generate" };
@@ -144,9 +144,9 @@ export function BrandRail({ brands, email }: { brands: BrandSummary[]; email: st
         <>
           <Switcher brands={brands} current={current} />
           <nav aria-label="Business" className="mt-5 flex flex-col gap-0.5">
-            {SECTIONS.map(({ path, label, icon: Icon, waiting }) => {
+            {SECTIONS.map(({ path, label, icon: Icon, waiting, inside }) => {
               const href = `/app/brands/${current.id}${path}`;
-              const active = isActive(pathname, href, path === "");
+              const active = isActive(pathname, href, path === "") || (inside !== undefined && isActive(pathname, `/app/brands/${current.id}${inside}`, false));
               const badge = waiting ? current.waiting[waiting] : 0;
               return (
                 <Link

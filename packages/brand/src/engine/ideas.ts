@@ -77,19 +77,27 @@ export async function addIdeas(deps: IdeasDeps, input: { brandId: string; reques
 
 export type DecideStore = Pick<IdeaStore, "loadItem" | "transition">;
 
+/** An idea can still be approved or rejected while it waits, and after it was saved for later. */
+const UNDECIDED = ["idea", "saved"] as const;
+
 /** "Approve" on an idea: it moves to Video generation, where its script gets written. */
 export async function approveIdea(store: DecideStore, itemId: string): Promise<void> {
   const item = (await store.loadItem(itemId))?.item;
   if (!item) throw new BrandError("That idea was not found.");
   if (needsFounderNote(item)) throw new BrandError("Say what happened this week first. This video is only as true as your note.");
-  if (!(await store.transition(itemId, "idea", { status: "scripting", note: null }))) throw new BrandError("That idea was already approved or rejected.");
+  if (!(await store.transition(itemId, UNDECIDED, { status: "scripting", note: null }))) throw new BrandError("That idea was already approved or rejected.");
 }
 
 export async function rejectIdea(store: DecideStore, itemId: string): Promise<void> {
-  if (!(await store.transition(itemId, "idea", { status: "skipped", note: null }))) throw new BrandError("That idea was already approved or rejected.");
+  if (!(await store.transition(itemId, UNDECIDED, { status: "skipped", note: null }))) throw new BrandError("That idea was already approved or rejected.");
 }
 
-/** Undo of a rejection. */
-export async function restoreIdea(store: DecideStore, itemId: string): Promise<void> {
-  if (!(await store.transition(itemId, "skipped", { status: "idea" }))) throw new BrandError("That idea is not rejected any more.");
+/** "Save for later": it leaves the ideas to decide on and waits in its own list. */
+export async function saveIdea(store: DecideStore, itemId: string): Promise<void> {
+  if (!(await store.transition(itemId, "idea", { status: "saved", note: null }))) throw new BrandError("That idea was already saved, approved or rejected.");
+}
+
+/** Undo of a rejection or of saving for later. `to` is where the idea was before. */
+export async function restoreIdea(store: DecideStore, itemId: string, to: (typeof UNDECIDED)[number] = "idea"): Promise<void> {
+  if (!(await store.transition(itemId, to === "idea" ? ["skipped", "saved"] : "skipped", { status: to }))) throw new BrandError("That idea has moved on, so this cannot be undone.");
 }

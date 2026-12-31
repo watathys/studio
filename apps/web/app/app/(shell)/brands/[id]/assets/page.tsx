@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/app/page-header";
 import { ClipCard, DrawingCard } from "@/components/brands/asset-cards";
 import { loadAssets, type DrawingView } from "@/lib/brands/assets";
@@ -19,6 +20,10 @@ export default async function AssetsPage({ params }: { params: Promise<{ id: str
 
   return (
     <>
+      <Link href={`/app/brands/${brand.id}/settings`} className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-ink-secondary hover:text-ink">
+        <ArrowLeft className="size-4" aria-hidden />
+        Settings
+      </Link>
       <PageHeader title="Brand assets" description="Everything made for your earlier videos. New videos use it again where it fits, so it does not have to be made twice." />
       {clips.length + drawings.length === 0 ? (
         <EmptyState title="Nothing here yet">

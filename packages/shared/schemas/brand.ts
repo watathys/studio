@@ -303,6 +303,7 @@ export const FORMAT_OF_KIND: Record<ContentKind, z.infer<typeof ProjectFormatSch
 
 export const ItemStatusSchema = z.enum([
   "idea", // Video ideas: waiting for a yes or a no
+  "saved", // Video ideas > Saved for later: not now, but not a no either
   "skipped", // the founder said no
   "scripting", // Video generation: the script is being written. With a `note`, writing it went wrong
   "in_review", // Video generation: the script is ready to read and edit

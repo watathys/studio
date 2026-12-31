@@ -70,6 +70,12 @@ describe("brand tables", () => {
       select workspace_id, 7, 'x', 'User', $1 from public.brands`, [A])).rejects.toThrow(DENIED);
   });
 
+  it("keep an idea saved for later", async () => {
+    await service(`update public.brand_items set status = 'saved' where id = $1`, [item]);
+    expect((await as(A, `select status from public.brand_items where id = $1`, [item])).rows).toEqual([{ status: "saved" }]);
+    await service(`update public.brand_items set status = 'idea' where id = $1`, [item]);
+  });
+
   it("can be written by the service role", async () => {
     await service(`update public.brands set post_trial = false where id = $1`, [brand]);
     expect((await as(A, `select post_trial from public.brands`)).rows).toEqual([{ post_trial: false }]);

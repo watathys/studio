@@ -22,6 +22,7 @@ import {
   rejectIdea,
   requestChanges,
   restoreIdea,
+  saveIdea,
   retryVideo,
   rewriteItem,
   scheduleVideo,
@@ -159,6 +160,17 @@ async function runBrand(opts: { name: string; sources: SourceDoc[]; brief: Brand
   await expect(approveIdea(store, rejected.id)).rejects.toThrow(/already/);
   await restoreIdea(store, rejected.id);
   expect(w.item(rejected.id).status).toBe("idea");
+
+  // A saved idea is kept: it can go back, be rejected and brought back as saved, or be approved like any other.
+  await saveIdea(store, rejected.id);
+  expect(w.item(rejected.id).status).toBe("saved");
+  await expect(saveIdea(store, rejected.id)).rejects.toThrow(/already/);
+  await restoreIdea(store, rejected.id);
+  expect(w.item(rejected.id).status).toBe("idea");
+  await saveIdea(store, rejected.id);
+  await rejectIdea(store, rejected.id);
+  await restoreIdea(store, rejected.id, "saved");
+  expect(w.item(rejected.id).status).toBe("saved");
 
   // Build-in-public waits for the founder's own words.
   const chosen = [...store.items.values()].sort((a, b) => a.slot - b.slot).slice(0, 5);
